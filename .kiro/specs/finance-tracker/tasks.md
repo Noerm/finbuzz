@@ -174,30 +174,30 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Report the PRD acceptance lines met: §8.3 bullets 1–4 (debit/credit types, unchecked rows absent, same file twice, offline import); §8.5 bullets 1, 3, and 4 (offline persistence, no failed-request messages, no connections); §12 rows "Statement row with an unparseable date", "Statement row with zero amount", "Two currencies inside one CSV", and "Low storage while saving" (imports).
     - _Requirements: 11, 12, 13, 14, 22, 24, 25, 28, 29, 30, 33.3, 48, 49, 50, 51, 53, 54, 56.3_
 
-- [ ] 5. Slice 5: PDF import
-  - [ ] 5.1 PDF loading and text extraction
+- [x] 5. Slice 5: PDF import
+  - [x] 5.1 PDF loading and text extraction
     - Add `pdfbox-android`; initialise it once; load from the in-memory bytes within the size cap; extract text page by page with cancellation checks; detect the missing text layer (fewer than 20 non-whitespace characters); report "password needed" on `InvalidPasswordException`.
     - Build the synthetic Maybank-style fixture from design.md (invented data only), written as text and as a PDF with PDFBox, plus a password-protected copy and an image-only PDF.
     - Tests: the text PDF yields its lines; the image-only PDF shows the "no readable text" message and creates no records; the protected copy reports "password needed"; an unreadable file shows "Couldn't open this file."
     - _Requirements: 15.1, 15.2, 48.6, 52.1_
-  - [ ] 5.2 Password prompt
+  - [x] 5.2 Password prompt
     - Add the `PdfPassword` screen to `ImportGraph` as drawn in design.md: masked field with show/hide, Open disabled while empty, the wrong-password message, unlimited retries, Cancel and Back to Add. Keep the password out of `rememberSaveable`, `SavedStateHandle`, and logs, and drop it once the file opens.
     - Tests: the right password continues to the Preview; a wrong one shows "That password didn't open the file." and allows another try; Cancel writes nothing; the saved-state bundle holds no password; `ShadowLog` shows no password.
     - _Requirements: 58.1, 58.2, 58.3, 58.4, 58.5, 55.3_
-  - [ ] 5.3 Maybank savings layout
+  - [x] 5.3 Maybank savings layout
     - Implement the `PdfLayout` interface and `MaybankSavingsLayout` from design.md: the match rule, the per-page table region, the unanchored row-header pattern, the trailing-sign direction, the detail lines across page breaks, the title rules, and the source-hash input.
     - Tests on the synthetic fixture: every row found, including the glued-line and page-break cases; types from `+` and `-`; each title-rule example from design.md; beginning, ending, and total lines never become rows; the parsed income and expense sums equal the fixture's TOTAL CREDIT and TOTAL DEBIT.
     - Add the optional local test that reads `FT_SAMPLE_PDF` and `FT_SAMPLE_PDF_PASSWORD`, parses your real statement, and asserts the totals self-check; skipped when the variables are unset, nothing written or committed.
     - _Requirements: 28.1, 29.1, 52.1, 52.2, 52.3, 52.4, 52.6_
-  - [ ] 5.4 Generic line layout
+  - [x] 5.4 Generic line layout
     - Implement `GenericLineLayout` as the fallback: leading date token, money tokens with the last as running balance when there are two or more, direction from markers or from the balance change, year inference from the latest full date, the decimal rules, and unreadable counting.
     - Tests on synthetic statement text: `DR`/`CR`, trailing minus, and parentheses markers; direction from the running balance; a line with no determinable direction counted unreadable; a December-to-January year rollover; a zero-amount line dropped; summary lines without a date ignored; a non-Maybank PDF falls through to this layout.
     - _Requirements: 28.1, 29.1, 52.1, 52.5, 52.6_
-  - [ ] 5.5 Same preview and confirm path
+  - [x] 5.5 Same preview and confirm path
     - Route PDF rows from either layout through `ImportPlanner`, the Preview, the commit, and the result sheet, which shows the unreadable line count for PDFs only when it is above 0.
     - Robolectric tests: a PDF import saves only checked rows; a second import of the same PDF adds zero rows; a password-protected PDF imports after the right password; an image-only PDF creates no records; the result sheet shows the unreadable count.
     - _Requirements: 13.1, 14.1, 14.2, 51.2, 52.7, 58.3_
-  - [ ] 5.6 Checkpoint: slice 5
+  - [x] 5.6 Checkpoint: slice 5
     - Run the checks, and the optional real-statement test if you have set the two variables.
     - Report the PRD acceptance lines met: §8.3 bullet 4 (offline import) for PDF and bullet 5 (no text layer); §12 rows "Statement row with an unparseable date" and "Statement row with zero amount" for PDF rows; plus the review decision on password-protected PDFs.
     - _Requirements: 14, 15, 28, 29, 51.2, 52, 58_

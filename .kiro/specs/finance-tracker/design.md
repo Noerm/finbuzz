@@ -53,6 +53,8 @@ Fixed constraints from `agents/kiro.md`: min SDK 26; amounts are `Long` minor un
 
 Library versions are the latest stable releases that resolve with AGP 9.3.1 and Kotlin 2.4.20, pinned in `gradle/libs.versions.toml` in task 1.1. The build machine needs network access to download them; the app itself never does.
 
+**As built (2026-12-09):** the Compose BOM is pinned to `2026.09.00`, because Compose 1.13 (BOM `2026.11.01` and later) requires compile SDK 37.1 and this machine has API 37.0. Installing SDK Platform 37.1 and bumping the BOM is a one-line change. Release builds keep PDFBox and FontBox whole in `proguard-rules.pro` so encrypted statements open after R8.
+
 ## Architecture
 
 ```mermaid
@@ -105,7 +107,7 @@ Routes are `@Serializable` objects and classes: `Home`, `Add`, `Settings` (tab r
 
 - The bottom bar (`NavigationBar`: Home · Add · Settings) shows only on the three tab roots. Tab switches use `popUpTo(Home) { saveState = true }`, `launchSingleTop`, and `restoreState`, so Back from a tab root returns to Home and Back from Home exits. Slice 1 ships with the Home and Add tabs; slice 2 adds Settings.
 - **`MainViewModel`** is scoped to the activity. It holds the selected month (set to the current month when the activity is created, so every launch opens on today's month), the row to highlight after a save, the pending snackbar message, the pending import result, and the Add prefill date. It is not saved across process death, so a restored app also opens on the current month.
-- **`ImportViewModel`** is scoped to the `ImportGraph` back-stack entry and shared by Parsing, Mapping, and Preview. If Android kills the process mid-import, the parsed rows are gone; the graph pops back to Add and the person picks the file again. Nothing was written.
+- **`ImportViewModel`** is scoped to the import destination and drives Reading, PDF password, Match columns, and Preview as states of one screen (as built: a single `ImportRoute(uri)` instead of a nested graph; the person sees the same screens). If Android kills the process mid-import, the parsed rows are gone; on return the file is read again, or "Couldn't open this file." shows if the picker's grant has expired. Nothing was written.
 - The picker uses `ActivityResultContracts.OpenDocument`. The temporary read grant is used once and never persisted (`takePersistableUriPermission` is not called).
 
 ## Data model (Room schema version 1)

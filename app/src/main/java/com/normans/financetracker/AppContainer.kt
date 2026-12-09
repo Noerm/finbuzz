@@ -9,6 +9,7 @@ import com.normans.financetracker.data.LedgerRepository
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.SeedDefaults
+import com.normans.financetracker.statement.pdf.AndroidPdfOpener
 import com.normans.financetracker.ui.statement.PdfStatementOpener
 import java.util.Locale
 
@@ -24,6 +25,6 @@ class AppContainer(
     val categories = CategoryRepository(db)
     val imports = ImportRepository(db, time)
 
-    /** PDF statements are read in slice 5; until then a PDF is reported as unsupported. */
-    val pdfOpener: PdfStatementOpener? = null
+    /** Reads text-layer PDF statements on the device, asking for a password when needed (slice 5). */
+    val pdfOpener: PdfStatementOpener = AndroidPdfOpener(context.applicationContext, settings, time)
 }

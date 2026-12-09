@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- BouncyCastle ships with pdfbox-android for certificate-protected PDFs. Its TLS trust manager can
+         never run: the app has no INTERNET permission. Scoped to that jar only, so app code is still checked. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore path="**/bcpkix-jdk15to18-*.jar" />
+        <ignore path="**/bcprov-jdk15to18-*.jar" />
+    </issue>
+</lint>
