@@ -15,7 +15,8 @@ import java.util.Locale
 interface TimeSource {
     fun now(): Instant
     fun zone(): ZoneId
-    fun today(): LocalDate = LocalDate.ofInstant(now(), zone())
+    // LocalDate.ofInstant needs API 34; atZone works from API 26 (minSdk).
+    fun today(): LocalDate = now().atZone(zone()).toLocalDate()
     fun currentMonth(): YearMonth = YearMonth.from(today())
 }
 

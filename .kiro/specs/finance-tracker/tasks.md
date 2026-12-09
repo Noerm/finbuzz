@@ -10,64 +10,64 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
 ./gradlew connectedDebugAndroidTest                                # Pixel_3a_API_36 AVD
 ```
 
-- [ ] 1. Slice 1: Local ledger and Home
-  - [ ] 1.1 Scaffold the project
+- [x] 1. Slice 1: Local ledger and Home
+  - [x] 1.1 Scaffold the project
     - Initialise a git repository with an Android `.gitignore`.
     - Add the Gradle 9.5.0 wrapper, AGP 9.3.1, Kotlin 2.4.20, a version catalog, and one `:app` module with `minSdk 26`, `compileSdk 37`, `targetSdk 36`, and `applicationId com.normans.financetracker`.
     - Add Compose (BOM, Material 3), Navigation Compose with kotlinx-serialization routes, lifecycle, splash screen, Room with KSP and schema export to `app/schemas/`, and the test stack (JUnit 4, coroutines-test, Turbine, Robolectric, Compose UI test).
     - Write the manifest from design.md: no permissions, `tools:node="remove"` for `INTERNET` and `ACCESS_NETWORK_STATE`, `allowBackup="false"`, data extraction rules excluding every domain for cloud backup and device transfer, and a portrait `MainActivity`.
     - Add the `verifyManifestPermissions` task (merged-manifest allowlist, no notification-listener service) and wire it into `check`.
     - _Requirements: 25.1, 25.2, 55.1, 55.2, 55.4_
-  - [ ] 1.2 Money core
+  - [x] 1.2 Money core
     - Implement `CurrencyCatalog` (active ISO 4217 list with name, symbol, decimal places, and default symbol position; MYR, USD, EUR, GBP, SGD, JPY pinned first), `MoneyFormatter`, `AmountInput`, and `AmountRules` (minimum 1, maximum 999,999,999,999 minor units).
     - Unit tests (required by kiro.md, minor-unit formatting): every formatting example in design.md, including `RM 1,240.50`, `1.240,50 €` in de-DE, `¥ 1,240`, `+RM 800.00`, `−RM 42.10` with U+2212, and the negative balance `−RM 120.00`; a 3-decimal currency; locale grouping; symbol before and after.
     - Unit tests for input: JPY rejects a decimal separator; MYR stops at 2 fraction digits; a minus sign is rejected; "12.5" becomes 1250; 13 digits of minor units fails as "Amount is too large"; empty and 0 fail as "Enter an amount greater than 0".
     - _Requirements: 17.1, 17.2, 17.3, 26.1, 26.2, 27.1, 45.1, 45.2, 45.3, 45.4, 45.5_
-  - [ ] 1.3 Time and month core
+  - [x] 1.3 Time and month core
     - Implement `TimeSource`, `Occurrence`, `occurrenceOf`, `YearMonth.epochDays()`, and display helpers that format in the phone's current zone.
     - Unit tests: first and last day of a month, leap February, a DST gap, and a changed phone date ("today") that does not alter any stored date. Time-zone travel is out of scope, so no travel tests.
     - _Requirements: 32.1, 32.2, 32.3, 32.4_
-  - [ ] 1.4 Room database, schema v1
+  - [x] 1.4 Room database, schema v1
     - Create the `transactions`, `categories`, `settings`, and `import_batches` entities, converters, indexes, and DAOs as in design.md, with schema export and no destructive migration.
     - Seed in `onCreate`: the 16 categories in PRD order with `seed_key`s, and the settings row (currency from the locale region with MYR fallback, theme System, week start from the locale, symbol position from the currency, capture off).
     - Implement `NonDestructiveOpenHelperFactory` and `DatabaseHealth` (open, then `PRAGMA quick_check`).
     - Robolectric tests: seeded names, kinds, and order; locale defaults (en-MY → MYR, en-US → USD, a region-less locale → MYR); garbage bytes over the database file give `Corrupt` and leave the file byte-identical.
     - _Requirements: 34.1, 34.2, 44.1, 45.1, 47.1, 47.4, 47.5_
-  - [ ] 1.5 Ledger repository
+  - [x] 1.5 Ledger repository
     - Implement the balance, month totals (with row count), filtered month list, and transaction-by-id flows, and `insert`, `update`, and `delete` returning `WriteResult` (`SQLiteFullException` → `StorageFull`).
     - Robolectric tests (required by kiro.md, balance and month totals): balance across several months, including a negative balance; month totals count only that month, with rows on the first and last day and just outside; newest-first order and the Income and Expenses filters; deleting the only transaction gives balance 0 and an empty month; an edit that moves a row to another month updates both months; a write forced to fail with `PRAGMA max_page_count` returns `StorageFull` and leaves the database unchanged.
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 2.2, 3.2, 3.3, 3.4, 31.1, 33.1, 41.1, 41.4, 41.5_
-  - [ ] 1.6 Startup, theme scaffold, and navigation shell
+  - [x] 1.6 Startup, theme scaffold, and navigation shell
     - Implement `FinanceTrackerApp` and `AppContainer`; `MainActivity` with the splash held until `DatabaseHealth` and the first settings emission; the corrupt-database screen (copy from UI.md §2, one Close app button); `FinanceTheme` with static light and dark schemes and the income green tokens, driven by the stored theme.
     - Implement the nav host with the Home and Add tabs, bottom-bar visibility rules, and Back behaviour; `MainViewModel` with the selected month set to the current month when the activity is created.
     - Tests: a corrupt database shows only the blocking screen; Back from Add returns to Home; a new activity opens on the current month from a fixed `TimeSource`.
     - _Requirements: 1.1, 32.5, 34.1, 34.2, 34.3, 47.2, 47.3_
-  - [ ] 1.7 Shared components
+  - [x] 1.7 Shared components
     - Implement `MoneyText`, `MonthSwitcher` (both arrows always enabled, Today when not on the current month), `SummaryHeader` (stacks at font scale 1.5 and above), `TransactionRow` (category icon or generic icon, supporting line, source glyph, "via {app}", one merged accessibility label), `ConfirmDialog`, and the category icon map.
     - Compose tests: the row's spoken label; Today visibility; the stacked summary at font scale 2; captured and imported glyphs.
     - _Requirements: 2.3, 2.4, 41.2, 41.3, 57.1, 57.2, 57.4_
-  - [ ] 1.8 Home screen
+  - [x] 1.8 Home screen
     - Implement `HomeViewModel` and `HomeScreen`: greeting (trimmed display name or "Your money"), month switcher, Summary, sticky filter, and virtualized list; the filled, empty-month, empty-filter, empty-ledger, negative-balance, and read-error states; scroll-to and highlight after a save; tap a row to open its detail.
     - Compose and ViewModel tests: changing month keeps the balance; a filter changes the list but not the totals; the empty-month state shows the all-time balance with `+RM 0.00` and `−RM 0.00`; the empty-filter state shows Show all; the error card retries.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 3.1, 3.4, 4.1, 4.2, 4.4, 16.3, 31.1, 34.4, 41.1, 41.4, 41.5, 41.6, 41.7, 56.2_
-  - [ ] 1.9 Transaction form (Add and Edit)
+  - [x] 1.9 Transaction form (Add and Edit)
     - Implement `TransactionForm` and its ViewModel with the draft in `SavedStateHandle`: type (default Expense), amount with the currency prefix or suffix, title, date and time pickers (default now), category chips by kind (plus the current hidden category when editing), and note.
     - Validate on Save; Cancel or Back with a filled draft asks "Discard this transaction?"; Save writes one manual row and shows Home on its month with the highlight and "Saved"; Edit returns to the detail screen with "Saved" and keeps `source`; a failed save keeps the draft and shows the storage message; the Home empty-state button prefills the date inside the selected month.
     - Tests: each validation message with nothing written; switching type clears a mismatched category; a saved row has the active `currency_code`, `source = manual`, and the right offset and local date; the prefill rule for current and other months.
     - _Requirements: 3.1, 4.3, 9.2, 26.1, 27.1, 33.1, 33.2, 42.1, 42.2, 42.3, 42.4, 42.5, 42.6, 42.7, 44.4_
-  - [ ] 1.10 Transaction detail
+  - [x] 1.10 Transaction detail
     - Implement the detail screen: amount, type chip, fields, the three source variants (date only for an imported row at 00:00), "No category" with Set, a hidden empty note, delete confirmation naming the month, delete returning to Home on that month with "Transaction deleted", the not-found state, and the delete-failure snackbar.
     - Tests: typed, imported, and captured rows each render the right source text (imported and captured rows inserted directly in the test); the delete flow; the not-found state.
     - _Requirements: 3.3, 31.1, 43.1, 43.2, 43.3, 43.4, 43.5, 43.6, 43.7_
-  - [ ] 1.11 Privacy guards
+  - [x] 1.11 Privacy guards
     - Add `AppLog`, the R8 rule that strips verbose, debug, and info logs from release, and the JVM source-scan test (no `android.util.Log` outside `AppLog`, no `println`, no `java.net`, `okhttp`, or `HttpURLConnection`).
     - Add an instrumented test asserting the installed app requests none of the forbidden permissions.
     - _Requirements: 24.1, 24.2, 25.1, 55.1, 55.3_
-  - [ ] 1.12 Cold-start and month-switch performance
+  - [x] 1.12 Cold-start and month-switch performance
     - Add `ReportDrawnWhen` on the Summary, and an instrumented helper that seeds 5,000 rows across 24 months.
     - Measure cold start to the Summary on the AVD with a release build (target under 2 s) and check month switching for visible delay.
     - _Requirements: 56.1, 56.2_
-  - [ ] 1.13 Checkpoint: slice 1
+  - [x] 1.13 Checkpoint: slice 1
     - Run the checks at the top of this file and install the app on the AVD.
     - Report the PRD acceptance lines met: §8.1 all four bullets; §8.2 bullet 5, manual-entry half; §12 rows "Amount is 0 or negative", "Very large amount", "Delete the only transaction", "Device date changes", "Low storage while saving" (transactions), and "Corrupt database on launch".
     - _Requirements: 1, 2, 3, 4, 9.2, 26, 27, 31, 32, 33.1, 33.2, 34_

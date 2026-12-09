@@ -144,8 +144,8 @@ private fun SummaryFigure(label: String, value: String, income: Boolean) {
 fun TransactionRow(
     row: TransactionListRow,
     onClick: () -> Unit,
-    containerColor: Color = Color.Transparent,
     modifier: Modifier = Modifier,
+    containerColor: Color = Color.Transparent,
 ) {
     val f = LocalFormatting.current
     val tx = row.tx

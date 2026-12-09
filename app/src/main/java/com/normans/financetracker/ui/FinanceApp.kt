@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.normans.financetracker.AppContainer
 import com.normans.financetracker.domain.ThemeSetting
@@ -26,8 +25,7 @@ import java.util.Locale
 fun FinanceApp(container: AppContainer, main: MainViewModel, onCloseApp: () -> Unit) {
     val startup by main.startup.collectAsStateWithLifecycle()
     val settings by main.settings.collectAsStateWithLifecycle()
-    val configuration = LocalConfiguration.current
-    val locale = ConfigurationCompat.getLocales(configuration).get(0) ?: Locale.getDefault()
+    val locale: Locale = LocalConfiguration.current.locales[0]
 
     FinanceTheme(settings?.theme ?: ThemeSetting.SYSTEM) {
         when (startup) {

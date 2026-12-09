@@ -36,7 +36,8 @@ class Formatting(
         amount(minor, if (type == TxType.INCOME) SignStyle.INCOME else SignStyle.EXPENSE)
 
     companion object {
-        val Default = Formatting(Locale.getDefault(), CurrencyCatalog.get("MYR"), false, ZoneId::systemDefault)
+        val Default: Formatting
+            get() = Formatting(Locale.getDefault(), CurrencyCatalog.get("MYR"), false, ZoneId::systemDefault)
     }
 }
 

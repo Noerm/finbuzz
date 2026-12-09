@@ -1,5 +1,6 @@
 package com.normans.financetracker.ui.navigation
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -14,7 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,13 +63,13 @@ private fun saveFailedMessage(storageFull: Boolean) =
 fun AppNavHost(container: AppContainer, main: MainViewModel) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val backStack by nav.currentBackStackEntryAsState()
     val destination = backStack?.destination
     val onTabRoot = enabledTabs.any { tab -> destination?.hasRoute(tab.route::class) == true }
 
     LaunchedEffect(main) {
-        main.messages.collect { snackbar.showSnackbar(context.getString(it.text)) }
+        main.messages.collect { snackbar.showSnackbar(resources.getString(it.text)) }
     }
 
     Scaffold(
@@ -106,6 +107,8 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
                 val highlight by main.highlightId.collectAsStateWithLifecycle()
+                // "Fully drawn" in logcat marks the visible Summary for the cold-start check (PRD §13).
+                ReportDrawnWhen { !state.loading }
                 HomeScreen(
                     state = state,
                     highlightId = highlight,

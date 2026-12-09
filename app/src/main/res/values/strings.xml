@@ -45,7 +45,6 @@
     <string name="form_amount">Amount</string>
     <string name="form_title">Title</string>
     <string name="form_date_time">Date &amp; time</string>
-    <string name="form_change_date">Change date and time</string>
     <string name="form_category">Category</string>
     <string name="form_no_categories">No visible categories. Show some in Settings › Manage categories.</string>
     <string name="form_note">Note (optional)</string>
