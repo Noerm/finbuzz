@@ -48,6 +48,13 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        // flatMapLatest is stable in practice; opt in once instead of annotating every call site.
+        optIn.add("kotlinx.coroutines.ExperimentalCoroutinesApi")
+    }
+}
+
 room {
     schemaDirectory("$projectDir/schemas")
 }

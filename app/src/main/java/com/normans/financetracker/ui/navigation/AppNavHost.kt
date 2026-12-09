@@ -1,0 +1,179 @@
+package com.normans.financetracker.ui.navigation
+
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavController
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.normans.financetracker.AppContainer
+import com.normans.financetracker.R
+import com.normans.financetracker.ui.MainViewModel
+import com.normans.financetracker.ui.UserMessage
+import com.normans.financetracker.ui.detail.DetailScreen
+import com.normans.financetracker.ui.detail.DetailViewModel
+import com.normans.financetracker.ui.form.AddScreen
+import com.normans.financetracker.ui.form.EditScreen
+import com.normans.financetracker.ui.form.TransactionFormViewModel
+import com.normans.financetracker.ui.home.HomeScreen
+import com.normans.financetracker.ui.home.HomeViewModel
+import java.time.YearMonth
+
+/** Tabs present in this build. Settings joins in slice 2. */
+private val enabledTabs: List<Tab> = listOf(Tab.HOME, Tab.ADD)
+
+fun NavController.navigateToTab(route: Any) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+private fun saveFailedMessage(storageFull: Boolean) =
+    UserMessage(if (storageFull) R.string.msg_storage_full else R.string.msg_save_failed)
+
+@Composable
+fun AppNavHost(container: AppContainer, main: MainViewModel) {
+    val nav = rememberNavController()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val backStack by nav.currentBackStackEntryAsState()
+    val destination = backStack?.destination
+    val onTabRoot = enabledTabs.any { tab -> destination?.hasRoute(tab.route::class) == true }
+
+    LaunchedEffect(main) {
+        main.messages.collect { snackbar.showSnackbar(context.getString(it.text)) }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (onTabRoot) {
+                NavigationBar {
+                    enabledTabs.forEach { tab ->
+                        val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { nav.navigateToTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(stringResource(tab.label)) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = nav,
+            startDestination = HomeRoute,
+            modifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) {
+            composable<HomeRoute> {
+                val vm: HomeViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            HomeViewModel(container.ledger, container.settings, main.selectedMonth) { container.time.currentMonth() }
+                        }
+                    },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                val highlight by main.highlightId.collectAsStateWithLifecycle()
+                HomeScreen(
+                    state = state,
+                    highlightId = highlight,
+                    onPreviousMonth = main::previousMonth,
+                    onNextMonth = main::nextMonth,
+                    onToday = main::goToToday,
+                    onFilter = vm::setFilter,
+                    onRetry = vm::retry,
+                    onAddInMonth = {
+                        main.requestAddInSelectedMonth()
+                        nav.navigateToTab(AddRoute)
+                    },
+                    onOpenTransaction = { nav.navigate(DetailRoute(it)) },
+                    onHighlightShown = main::consumeHighlight,
+                )
+            }
+            composable<AddRoute> {
+                val vm: TransactionFormViewModel = viewModel(factory = formFactory(container, editId = null))
+                val prefill by main.addPrefill.collectAsStateWithLifecycle()
+                AddScreen(
+                    vm = vm,
+                    prefillDate = prefill,
+                    onPrefillConsumed = main::consumeAddPrefill,
+                    onSaved = { tx ->
+                        main.showSaved(YearMonth.from(tx.localDate), tx.id)
+                        main.post(UserMessage(R.string.msg_saved))
+                        nav.navigateToTab(HomeRoute)
+                    },
+                    onSaveFailed = { main.post(saveFailedMessage(it)) },
+                    onLeave = { nav.navigateToTab(HomeRoute) },
+                )
+            }
+            composable<DetailRoute> { entry ->
+                val id = entry.toRoute<DetailRoute>().id
+                val vm: DetailViewModel = viewModel(factory = viewModelFactory { initializer { DetailViewModel(id, container.ledger) } })
+                DetailScreen(
+                    vm = vm,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate(EditRoute(it)) },
+                    onDeleted = { month ->
+                        main.selectMonth(month)
+                        main.post(UserMessage(R.string.msg_deleted))
+                        nav.popBackStack(HomeRoute, inclusive = false)
+                    },
+                    onDeleteFailed = { main.post(UserMessage(R.string.msg_delete_failed)) },
+                    onBackToHome = { nav.popBackStack(HomeRoute, inclusive = false) },
+                )
+            }
+            composable<EditRoute> { entry ->
+                val id = entry.toRoute<EditRoute>().id
+                val vm: TransactionFormViewModel = viewModel(factory = formFactory(container, editId = id))
+                EditScreen(
+                    vm = vm,
+                    onDone = {
+                        main.post(UserMessage(R.string.msg_saved))
+                        nav.popBackStack()
+                    },
+                    onSaveFailed = { main.post(saveFailedMessage(it)) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+        }
+    }
+}
+
+private fun formFactory(container: AppContainer, editId: String?) = viewModelFactory {
+    initializer {
+        val handle: SavedStateHandle = createSavedStateHandle()
+        TransactionFormViewModel(editId, handle, container.ledger, container.settings, container.categories, container.time)
+    }
+}

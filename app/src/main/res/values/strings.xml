@@ -1,4 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Finance Tracker</string>
+
+    <!-- Navigation -->
+    <string name="tab_home">Home</string>
+    <string name="tab_add">Add</string>
+    <string name="tab_settings">Settings</string>
+    <string name="action_back">Back</string>
+
+    <!-- Home (UI.md §3) -->
+    <string name="home_greeting_default">Your money</string>
+    <string name="home_balance">Balance</string>
+    <string name="home_income">Income</string>
+    <string name="home_expenses">Expenses</string>
+    <string name="home_previous_month">Previous month</string>
+    <string name="home_next_month">Next month</string>
+    <string name="home_today">Today</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_income">Income</string>
+    <string name="home_filter_expenses">Expenses</string>
+    <string name="home_empty_month">No transactions this month</string>
+    <string name="home_empty_add">Add transaction</string>
+    <string name="home_empty_income">No income this month</string>
+    <string name="home_empty_expenses">No expenses this month</string>
+    <string name="home_show_all">Show all</string>
+    <string name="home_load_error">Couldn\'t load your transactions.</string>
+    <string name="home_try_again">Try again</string>
+    <string name="home_placeholder">—</string>
+
+    <!-- Transaction rows -->
+    <string name="row_via">via %1$s</string>
+    <string name="row_separator">\u0020·\u0020</string>
+    <string name="row_spoken_expense">Expense, %1$s, minus %2$s, %3$s</string>
+    <string name="row_spoken_income">Income, %1$s, plus %2$s, %3$s</string>
+    <string name="row_spoken_category">, %1$s</string>
+    <string name="source_imported">Imported</string>
+    <string name="source_captured">Captured</string>
+
+    <!-- Form (UI.md §5) -->
+    <string name="form_add_title">Add transaction</string>
+    <string name="form_edit_title">Edit transaction</string>
+    <string name="form_type_expense">Expense</string>
+    <string name="form_type_income">Income</string>
+    <string name="form_amount">Amount</string>
+    <string name="form_title">Title</string>
+    <string name="form_date_time">Date &amp; time</string>
+    <string name="form_change_date">Change date and time</string>
+    <string name="form_category">Category</string>
+    <string name="form_no_categories">No visible categories. Show some in Settings › Manage categories.</string>
+    <string name="form_note">Note (optional)</string>
+    <string name="form_cancel">Cancel</string>
+    <string name="form_save">Save</string>
+    <string name="form_error_amount">Enter an amount greater than 0</string>
+    <string name="form_error_amount_large">Amount is too large</string>
+    <string name="form_error_title">Enter a title</string>
+    <string name="form_discard_title">Discard this transaction?</string>
+    <string name="form_discard_keep">Keep editing</string>
+    <string name="form_discard_confirm">Discard</string>
+    <string name="form_date_ok">OK</string>
+    <string name="form_time_title">Select time</string>
+
+    <!-- Messages -->
+    <string name="msg_saved">Saved</string>
+    <string name="msg_deleted">Transaction deleted</string>
+    <string name="msg_storage_full">Couldn\'t save. Your phone is out of storage. Nothing was changed.</string>
+    <string name="msg_save_failed">Couldn\'t save. Nothing was changed.</string>
+    <string name="msg_delete_failed">Couldn\'t delete. Nothing was changed.</string>
+    <string name="msg_setting_failed">Couldn\'t save this setting.</string>
+
+    <!-- Detail (UI.md §4) -->
+    <string name="detail_title">Transaction</string>
+    <string name="detail_edit">Edit</string>
+    <string name="detail_delete">Delete</string>
+    <string name="detail_field_title">Title</string>
+    <string name="detail_field_date">Date</string>
+    <string name="detail_field_category">Category</string>
+    <string name="detail_field_note">Note</string>
+    <string name="detail_field_source">Source</string>
+    <string name="detail_no_category">No category</string>
+    <string name="detail_set_category">Set</string>
+    <string name="detail_source_typed">Typed by hand</string>
+    <string name="detail_source_imported">Imported from statement · %1$s · imported %2$s</string>
+    <string name="detail_source_captured">Captured from %1$s notification · posted %2$s</string>
+    <string name="detail_delete_title">Delete this transaction?</string>
+    <string name="detail_delete_body">Your balance and %1$s totals will update.</string>
+    <string name="detail_delete_cancel">Cancel</string>
+    <string name="detail_delete_confirm">Delete</string>
+    <string name="detail_not_found">This transaction no longer exists.</string>
+    <string name="detail_back_home">Back to Home</string>
+
+    <!-- Corrupt database (UI.md §2) -->
+    <string name="corrupt_title">Finance Tracker can\'t open its data.</string>
+    <string name="corrupt_body">Your data file was left untouched. Reinstalling the app will delete it.</string>
+    <string name="corrupt_close">Close app</string>
 </resources>

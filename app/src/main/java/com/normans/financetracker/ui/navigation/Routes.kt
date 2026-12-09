@@ -1,0 +1,25 @@
+package com.normans.financetracker.ui.navigation
+
+import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.normans.financetracker.R
+import kotlinx.serialization.Serializable
+
+@Serializable data object HomeRoute
+@Serializable data object AddRoute
+@Serializable data object SettingsRoute
+@Serializable data class DetailRoute(val id: String)
+@Serializable data class EditRoute(val id: String)
+@Serializable data object CurrencyPickerRoute
+@Serializable data object CategoriesRoute
+
+/** Bottom navigation tabs (UI.md §0): visible on the three tab roots only. */
+enum class Tab(val route: Any, @param:StringRes val label: Int, val icon: ImageVector) {
+    HOME(HomeRoute, R.string.tab_home, Icons.Outlined.Home),
+    ADD(AddRoute, R.string.tab_add, Icons.Outlined.AddCircleOutline),
+    SETTINGS(SettingsRoute, R.string.tab_settings, Icons.Outlined.Settings),
+}
