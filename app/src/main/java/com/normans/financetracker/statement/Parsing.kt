@@ -235,8 +235,9 @@ object AmountParsing {
 
     /** Exact minor units, or null when digits would be lost or the amount is above the 12-digit limit. */
     fun toMinor(value: BigDecimal, decimals: Int): Long? = try {
-        val minor = value.abs().setScale(decimals, RoundingMode.UNNECESSARY).unscaledValue().longValueExact()
-        if (minor > AmountRules.MAX_MINOR) null else minor
+        // BigInteger.longValueExact needs API 31; compare against the limit first instead (minSdk 26).
+        val unscaled = value.abs().setScale(decimals, RoundingMode.UNNECESSARY).unscaledValue()
+        if (unscaled > java.math.BigInteger.valueOf(AmountRules.MAX_MINOR)) null else unscaled.toLong()
     } catch (e: ArithmeticException) {
         null
     }

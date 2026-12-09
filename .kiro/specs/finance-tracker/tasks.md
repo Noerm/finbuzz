@@ -132,44 +132,44 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Walk through each PRD §8.2 acceptance bullet and point to the test that proves it, as `agents/claude-code.md` requires. Bullet 6 (iOS) is not applicable to this Android-only project.
     - _Requirements: 5, 6, 7, 8, 9, 10, 21, 23, 35, 36, 37, 38, 39, 40_
 
-- [ ] 4. Slice 4: CSV import
-  - [ ] 4.1 Picking and reading a statement
+- [x] 4. Slice 4: CSV import
+  - [x] 4.1 Picking and reading a statement
     - Add the "Import a bank statement" card to Add ("CSV or PDF. Read on this phone, nothing is uploaded."); open `OpenDocument` with the UI.md MIME types (`text/csv`, `text/comma-separated-values`, `application/pdf`); read the display name and bytes into memory with the size caps; decide CSV, PDF, or unsupported from the MIME type and content.
     - Add the import nav graph with `ImportViewModel`, the "Reading {file}…" screen with Cancel, and the full-screen file errors with Choose another file and Enter by hand.
     - Tests: an OFX file shows the unsupported message; an unreadable stream shows "Couldn't open this file."; Cancel writes nothing; no temporary file remains after the import closes.
     - _Requirements: 14.1, 48.1, 48.2, 48.3, 48.6, 48.7, 48.8_
-  - [ ] 4.2 CSV reader
+  - [x] 4.2 CSV reader
     - Implement decoding (BOM, strict UTF-8, Windows-1252 fallback), delimiter detection, the RFC 4180 reader, and the header search over the first 20 rows.
     - Tests: quoted commas and newlines, doubled quotes, a BOM, a semicolon file with decimal commas, a preamble above the header, a file with no header, and a header with no rows.
     - _Requirements: 48.4, 49.1_
-  - [ ] 4.3 Column detection, dates, and amounts
+  - [x] 4.3 Column detection, dates, and amounts
     - Implement header recognition and priorities, the clear-or-ambiguous decision, date-format inference with the locale tie-break, year-less dates with year inference, the amount grammar with per-column decimal separator, currency decimal enforcement, and the row outcomes (unreadable, dropped, ignored). Record the currencies seen.
     - Tests: debit and credit columns give expense and income; a signed column gives expense for negative and income for positive; an unparseable date is counted unreadable; a zero amount and an empty debit and credit are dropped and not counted; two currencies in one file set the mixed flag; `12.50` with JPY active is unreadable; `dd/MM` against `MM/dd` with every day 12 or less is ambiguous; a December-to-January statement gets the right years; "nothing parseable" reports "None of the {n} lines could be read."
     - _Requirements: 11.1, 11.3, 28.1, 29.1, 30.1, 48.5, 49.1, 49.2, 49.6_
-  - [ ] 4.4 Duplicate detection and import planning
+  - [x] 4.4 Duplicate detection and import planning
     - Implement `TitleNormalizer`, `DuplicateDetector` (PRD §10 rule plus source hash), `SourceHash`, and `ImportPlanner`, with stored entries loaded by one query over the file's date range.
     - Unit tests (required by kiro.md, CSV duplicate detection): same date, amount, and title match; a different date, amount, or title does not; extra and non-breaking spaces and case differences still match; containment matches at 8 characters on both sides and not when one side has 7; manual and notification rows are matched as well as imported ones; a title edited in an earlier import is still caught by the hash; two identical rows in one file both start checked on the first import and both start unchecked on the second.
     - _Requirements: 13.1, 13.3, 50.2, 53.1, 53.2, 53.3, 53.4_
-  - [ ] 4.5 Match columns screen
+  - [x] 4.5 Match columns screen
     - Implement UI.md §5.2: a sample of the header and the first rows, dropdowns prefilled with detections, the amount-layout radio, Date format, Continue enabled only when the required fields are set, and the "No rows could be read with these columns…" error.
     - Tests: Continue stays disabled until the required fields are set; a mapping that reads nothing shows the error; a valid mapping reaches the Preview.
     - _Requirements: 49.3, 49.4, 49.5_
-  - [ ] 4.6 Import preview screen
+  - [x] 4.6 Import preview screen
     - Implement UI.md §5.3: the header counts, the mixed-currency and all-duplicates banners, Select all and Select none, row checkboxes, the duplicate warning line, the edit sheet (type, non-blank title, category), the Save label and disabled state, the discard dialog, and the save-failure dialog.
     - Tests: duplicates start unchecked with the warning; no checked row disables Save as "Select rows to save"; discarding writes nothing; the mixed-currency banner names the active symbol; unreadable rows are counted and never listed.
     - _Requirements: 12.4, 13.2, 13.4, 28.2, 30.2, 50.1, 50.2, 50.3, 50.4, 50.5, 53.5_
-  - [ ] 4.7 Atomic commit and result
+  - [x] 4.7 Atomic commit and result
     - Implement `ImportRepository.commit` in one `withTransaction` (batch record plus rows with `source = import`, batch id, source hash, active currency, and 00:00 local time) and the result sheet on Home (latest month with rows selected, saved and skipped counts, month chips).
     - Robolectric tests: a debit/credit CSV is saved with the right types; unchecked rows are absent from the database; importing the same file twice adds zero rows; a commit forced to fail mid-batch with `PRAGMA max_page_count` leaves zero rows from that batch, and Try again succeeds once space is available; the batch record has the file name and counts.
     - _Requirements: 11.2, 12.1, 12.2, 12.3, 13.1, 13.2, 33.3, 51.1, 51.3, 51.4, 54.1, 54.2, 54.3_
-  - [ ] 4.8 Offline end-to-end verification
+  - [x] 4.8 Offline end-to-end verification
     - Add an instrumented test with airplane mode on: add a transaction, import a fixture CSV through a file URI in app storage, change currency, recreate the activity, and assert all three changes.
     - Run manual check 1 from design.md (force-stop, reopen, logcat, network inspection).
     - _Requirements: 14.2, 22.1, 22.2, 24.1, 25.3_
-  - [ ] 4.9 Import performance
+  - [x] 4.9 Import performance
     - Add a JVM test that parses and plans a generated 500-row CSV against 5,000 stored entries and asserts it finishes well under 5 s, and time the same import on the AVD.
     - _Requirements: 56.3_
-  - [ ] 4.10 Checkpoint: slice 4
+  - [x] 4.10 Checkpoint: slice 4
     - Run the checks.
     - Report the PRD acceptance lines met: §8.3 bullets 1–4 (debit/credit types, unchecked rows absent, same file twice, offline import); §8.5 bullets 1, 3, and 4 (offline persistence, no failed-request messages, no connections); §12 rows "Statement row with an unparseable date", "Statement row with zero amount", "Two currencies inside one CSV", and "Low storage while saving" (imports).
     - _Requirements: 11, 12, 13, 14, 22, 24, 25, 28, 29, 30, 33.3, 48, 49, 50, 51, 53, 54, 56.3_

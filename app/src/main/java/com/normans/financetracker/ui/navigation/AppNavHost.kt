@@ -1,6 +1,6 @@
 package com.normans.financetracker.ui.navigation
 
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -190,7 +190,7 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                 )
             }
             composable<ImportRoute> { entry ->
-                val uri = Uri.parse(entry.toRoute<ImportRoute>().uri)
+                val uri = entry.toRoute<ImportRoute>().uri.toUri()
                 val resolver = LocalContext.current.contentResolver
                 val locale = LocalConfiguration.current.locales[0]
                 val vm: ImportViewModel = viewModel(

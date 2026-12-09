@@ -406,7 +406,7 @@ private fun PreviewScreen(state: ImportUiState.Preview, categories: List<Categor
             item(key = "summary") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val parts = buildList {
-                        add(stringResource(R.string.preview_selected, plan.selectedCount))
+                        add(pluralStringResource(R.plurals.preview_selected, plan.selectedCount, plan.selectedCount))
                         if (plan.duplicateCount > 0) add(pluralStringResource(R.plurals.preview_duplicates, plan.duplicateCount, plan.duplicateCount))
                         if (plan.unreadable > 0) add(pluralStringResource(R.plurals.preview_unreadable, plan.unreadable, plan.unreadable))
                     }

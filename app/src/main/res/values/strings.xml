@@ -187,7 +187,10 @@
         <item quantity="one">Review %1$d row</item>
         <item quantity="other">Review %1$d rows</item>
     </plurals>
-    <string name="preview_selected">%1$d selected</string>
+    <plurals name="preview_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <plurals name="preview_duplicates">
         <item quantity="one">%1$d possible duplicate</item>
         <item quantity="other">%1$d possible duplicates</item>
