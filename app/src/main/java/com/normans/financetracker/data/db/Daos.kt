@@ -1,0 +1,124 @@
+package com.normans.financetracker.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.normans.financetracker.domain.ThemeSetting
+import com.normans.financetracker.domain.TxType
+import com.normans.financetracker.domain.WeekStart
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TransactionDao {
+    /** All-time balance: income minus expenses across every month (PRD §8.1). */
+    @Query(
+        "SELECT COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE -amount_minor END), 0) " +
+            "FROM transactions",
+    )
+    fun balance(): Flow<Long>
+
+    /** Totals for local dates in [firstDay, lastDay] (epoch days, inclusive). */
+    @Query(
+        "SELECT COUNT(*) AS row_count, " +
+            "COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor END), 0) AS income_minor, " +
+            "COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor END), 0) AS expense_minor " +
+            "FROM transactions WHERE local_date BETWEEN :firstDay AND :lastDay",
+    )
+    fun monthTotals(firstDay: Long, lastDay: Long): Flow<MonthTotals>
+
+    @Query(
+        "SELECT t.*, c.name AS category_name, c.seed_key AS category_key " +
+            "FROM transactions t LEFT JOIN categories c ON c.id = t.category_id " +
+            "WHERE t.local_date BETWEEN :firstDay AND :lastDay AND (:type IS NULL OR t.type = :type) " +
+            "ORDER BY t.occurred_at DESC, t.created_at DESC",
+    )
+    fun monthList(firstDay: Long, lastDay: Long, type: TxType?): Flow<List<TransactionListRow>>
+
+    @Query(
+        "SELECT t.*, c.name AS category_name, c.seed_key AS category_key, " +
+            "b.file_name AS batch_file_name, b.imported_at AS batch_imported_at " +
+            "FROM transactions t LEFT JOIN categories c ON c.id = t.category_id " +
+            "LEFT JOIN import_batches b ON b.id = t.import_batch_id WHERE t.id = :id",
+    )
+    fun detail(id: String): Flow<TransactionDetailRow?>
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun byId(id: String): TransactionEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions)")
+    fun hasAny(): Flow<Boolean>
+
+    @Query("SELECT COUNT(*) FROM transactions")
+    suspend fun count(): Int
+
+    @Query("SELECT amount_minor FROM transactions ORDER BY occurred_at DESC, created_at DESC LIMIT 1")
+    suspend fun latestAmount(): LatestAmountRow?
+
+    @Query(
+        "SELECT id, title, local_date, amount_minor, source_hash FROM transactions " +
+            "WHERE local_date BETWEEN :firstDay AND :lastDay",
+    )
+    suspend fun entriesBetween(firstDay: Long, lastDay: Long): List<StoredEntryRow>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(tx: TransactionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(rows: List<TransactionEntity>)
+
+    @Update
+    suspend fun update(tx: TransactionEntity): Int
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun delete(id: String): Int
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY sort_order")
+    fun all(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY sort_order")
+    suspend fun allOnce(): List<CategoryEntity>
+
+    @Query("UPDATE categories SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String): Int
+
+    @Query("UPDATE categories SET hidden = :hidden WHERE id = :id")
+    suspend fun setHidden(id: String, hidden: Boolean): Int
+}
+
+@Dao
+interface SettingsDao {
+    @Query("SELECT * FROM settings WHERE id = 1")
+    fun settings(): Flow<SettingsEntity?>
+
+    @Query("SELECT * FROM settings WHERE id = 1")
+    suspend fun current(): SettingsEntity?
+
+    @Query("UPDATE settings SET display_name = :name WHERE id = 1")
+    suspend fun setDisplayName(name: String?): Int
+
+    @Query("UPDATE settings SET theme = :theme WHERE id = 1")
+    suspend fun setTheme(theme: ThemeSetting): Int
+
+    @Query("UPDATE settings SET week_start = :weekStart WHERE id = 1")
+    suspend fun setWeekStart(weekStart: WeekStart): Int
+
+    @Query("UPDATE settings SET currency_code = :code, symbol_after = :symbolAfter WHERE id = 1")
+    suspend fun setCurrency(code: String, symbolAfter: Boolean): Int
+
+    @Query("UPDATE settings SET symbol_after = :symbolAfter WHERE id = 1")
+    suspend fun setSymbolAfter(symbolAfter: Boolean): Int
+}
+
+@Dao
+interface ImportBatchDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(batch: ImportBatchEntity)
+
+    @Query("SELECT * FROM import_batches ORDER BY imported_at DESC")
+    suspend fun all(): List<ImportBatchEntity>
+}

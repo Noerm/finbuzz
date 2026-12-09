@@ -1,0 +1,203 @@
+# Implementation Plan
+
+Tasks follow the PRD §14 release slices in the order `agents/kiro.md` sets. After approval, implement tasks 1, 2, 4, and 5 in order. Task 3 is written here for `agents/claude-code.md` and is not implemented in this session.
+
+Every slice ends with a checkpoint that runs the checks below and lists the PRD acceptance lines the slice now meets.
+
+```bash
+export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH is 1.8
+./gradlew testDebugUnitTest lintDebug verifyManifestPermissions
+./gradlew connectedDebugAndroidTest                                # Pixel_3a_API_36 AVD
+```
+
+- [ ] 1. Slice 1: Local ledger and Home
+  - [ ] 1.1 Scaffold the project
+    - Initialise a git repository with an Android `.gitignore`.
+    - Add the Gradle 9.5.0 wrapper, AGP 9.3.1, Kotlin 2.4.20, a version catalog, and one `:app` module with `minSdk 26`, `compileSdk 37`, `targetSdk 36`, and `applicationId com.normans.financetracker`.
+    - Add Compose (BOM, Material 3), Navigation Compose with kotlinx-serialization routes, lifecycle, splash screen, Room with KSP and schema export to `app/schemas/`, and the test stack (JUnit 4, coroutines-test, Turbine, Robolectric, Compose UI test).
+    - Write the manifest from design.md: no permissions, `tools:node="remove"` for `INTERNET` and `ACCESS_NETWORK_STATE`, `allowBackup="false"`, data extraction rules excluding every domain for cloud backup and device transfer, and a portrait `MainActivity`.
+    - Add the `verifyManifestPermissions` task (merged-manifest allowlist, no notification-listener service) and wire it into `check`.
+    - _Requirements: 25.1, 25.2, 55.1, 55.2, 55.4_
+  - [ ] 1.2 Money core
+    - Implement `CurrencyCatalog` (active ISO 4217 list with name, symbol, decimal places, and default symbol position; MYR, USD, EUR, GBP, SGD, JPY pinned first), `MoneyFormatter`, `AmountInput`, and `AmountRules` (minimum 1, maximum 999,999,999,999 minor units).
+    - Unit tests (required by kiro.md, minor-unit formatting): every formatting example in design.md, including `RM 1,240.50`, `1.240,50 €` in de-DE, `¥ 1,240`, `+RM 800.00`, `−RM 42.10` with U+2212, and the negative balance `−RM 120.00`; a 3-decimal currency; locale grouping; symbol before and after.
+    - Unit tests for input: JPY rejects a decimal separator; MYR stops at 2 fraction digits; a minus sign is rejected; "12.5" becomes 1250; 13 digits of minor units fails as "Amount is too large"; empty and 0 fail as "Enter an amount greater than 0".
+    - _Requirements: 17.1, 17.2, 17.3, 26.1, 26.2, 27.1, 45.1, 45.2, 45.3, 45.4, 45.5_
+  - [ ] 1.3 Time and month core
+    - Implement `TimeSource`, `Occurrence`, `occurrenceOf`, `YearMonth.epochDays()`, and display helpers that format in the phone's current zone.
+    - Unit tests: first and last day of a month, leap February, a DST gap, and a changed phone date ("today") that does not alter any stored date. Time-zone travel is out of scope, so no travel tests.
+    - _Requirements: 32.1, 32.2, 32.3, 32.4_
+  - [ ] 1.4 Room database, schema v1
+    - Create the `transactions`, `categories`, `settings`, and `import_batches` entities, converters, indexes, and DAOs as in design.md, with schema export and no destructive migration.
+    - Seed in `onCreate`: the 16 categories in PRD order with `seed_key`s, and the settings row (currency from the locale region with MYR fallback, theme System, week start from the locale, symbol position from the currency, capture off).
+    - Implement `NonDestructiveOpenHelperFactory` and `DatabaseHealth` (open, then `PRAGMA quick_check`).
+    - Robolectric tests: seeded names, kinds, and order; locale defaults (en-MY → MYR, en-US → USD, a region-less locale → MYR); garbage bytes over the database file give `Corrupt` and leave the file byte-identical.
+    - _Requirements: 34.1, 34.2, 44.1, 45.1, 47.1, 47.4, 47.5_
+  - [ ] 1.5 Ledger repository
+    - Implement the balance, month totals (with row count), filtered month list, and transaction-by-id flows, and `insert`, `update`, and `delete` returning `WriteResult` (`SQLiteFullException` → `StorageFull`).
+    - Robolectric tests (required by kiro.md, balance and month totals): balance across several months, including a negative balance; month totals count only that month, with rows on the first and last day and just outside; newest-first order and the Income and Expenses filters; deleting the only transaction gives balance 0 and an empty month; an edit that moves a row to another month updates both months; a write forced to fail with `PRAGMA max_page_count` returns `StorageFull` and leaves the database unchanged.
+    - _Requirements: 1.2, 1.3, 1.4, 1.5, 2.2, 3.2, 3.3, 3.4, 31.1, 33.1, 41.1, 41.4, 41.5_
+  - [ ] 1.6 Startup, theme scaffold, and navigation shell
+    - Implement `FinanceTrackerApp` and `AppContainer`; `MainActivity` with the splash held until `DatabaseHealth` and the first settings emission; the corrupt-database screen (copy from UI.md §2, one Close app button); `FinanceTheme` with static light and dark schemes and the income green tokens, driven by the stored theme.
+    - Implement the nav host with the Home and Add tabs, bottom-bar visibility rules, and Back behaviour; `MainViewModel` with the selected month set to the current month when the activity is created.
+    - Tests: a corrupt database shows only the blocking screen; Back from Add returns to Home; a new activity opens on the current month from a fixed `TimeSource`.
+    - _Requirements: 1.1, 32.5, 34.1, 34.2, 34.3, 47.2, 47.3_
+  - [ ] 1.7 Shared components
+    - Implement `MoneyText`, `MonthSwitcher` (both arrows always enabled, Today when not on the current month), `SummaryHeader` (stacks at font scale 1.5 and above), `TransactionRow` (category icon or generic icon, supporting line, source glyph, "via {app}", one merged accessibility label), `ConfirmDialog`, and the category icon map.
+    - Compose tests: the row's spoken label; Today visibility; the stacked summary at font scale 2; captured and imported glyphs.
+    - _Requirements: 2.3, 2.4, 41.2, 41.3, 57.1, 57.2, 57.4_
+  - [ ] 1.8 Home screen
+    - Implement `HomeViewModel` and `HomeScreen`: greeting (trimmed display name or "Your money"), month switcher, Summary, sticky filter, and virtualized list; the filled, empty-month, empty-filter, empty-ledger, negative-balance, and read-error states; scroll-to and highlight after a save; tap a row to open its detail.
+    - Compose and ViewModel tests: changing month keeps the balance; a filter changes the list but not the totals; the empty-month state shows the all-time balance with `+RM 0.00` and `−RM 0.00`; the empty-filter state shows Show all; the error card retries.
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 3.1, 3.4, 4.1, 4.2, 4.4, 16.3, 31.1, 34.4, 41.1, 41.4, 41.5, 41.6, 41.7, 56.2_
+  - [ ] 1.9 Transaction form (Add and Edit)
+    - Implement `TransactionForm` and its ViewModel with the draft in `SavedStateHandle`: type (default Expense), amount with the currency prefix or suffix, title, date and time pickers (default now), category chips by kind (plus the current hidden category when editing), and note.
+    - Validate on Save; Cancel or Back with a filled draft asks "Discard this transaction?"; Save writes one manual row and shows Home on its month with the highlight and "Saved"; Edit returns to the detail screen with "Saved" and keeps `source`; a failed save keeps the draft and shows the storage message; the Home empty-state button prefills the date inside the selected month.
+    - Tests: each validation message with nothing written; switching type clears a mismatched category; a saved row has the active `currency_code`, `source = manual`, and the right offset and local date; the prefill rule for current and other months.
+    - _Requirements: 3.1, 4.3, 9.2, 26.1, 27.1, 33.1, 33.2, 42.1, 42.2, 42.3, 42.4, 42.5, 42.6, 42.7, 44.4_
+  - [ ] 1.10 Transaction detail
+    - Implement the detail screen: amount, type chip, fields, the three source variants (date only for an imported row at 00:00), "No category" with Set, a hidden empty note, delete confirmation naming the month, delete returning to Home on that month with "Transaction deleted", the not-found state, and the delete-failure snackbar.
+    - Tests: typed, imported, and captured rows each render the right source text (imported and captured rows inserted directly in the test); the delete flow; the not-found state.
+    - _Requirements: 3.3, 31.1, 43.1, 43.2, 43.3, 43.4, 43.5, 43.6, 43.7_
+  - [ ] 1.11 Privacy guards
+    - Add `AppLog`, the R8 rule that strips verbose, debug, and info logs from release, and the JVM source-scan test (no `android.util.Log` outside `AppLog`, no `println`, no `java.net`, `okhttp`, or `HttpURLConnection`).
+    - Add an instrumented test asserting the installed app requests none of the forbidden permissions.
+    - _Requirements: 24.1, 24.2, 25.1, 55.1, 55.3_
+  - [ ] 1.12 Cold-start and month-switch performance
+    - Add `ReportDrawnWhen` on the Summary, and an instrumented helper that seeds 5,000 rows across 24 months.
+    - Measure cold start to the Summary on the AVD with a release build (target under 2 s) and check month switching for visible delay.
+    - _Requirements: 56.1, 56.2_
+  - [ ] 1.13 Checkpoint: slice 1
+    - Run the checks at the top of this file and install the app on the AVD.
+    - Report the PRD acceptance lines met: §8.1 all four bullets; §8.2 bullet 5, manual-entry half; §12 rows "Amount is 0 or negative", "Very large amount", "Delete the only transaction", "Device date changes", "Low storage while saving" (transactions), and "Corrupt database on launch".
+    - _Requirements: 1, 2, 3, 4, 9.2, 26, 27, 31, 32, 33.1, 33.2, 34_
+
+- [ ] 2. Slice 2: Settings
+  - [ ] 2.1 Settings repository and screen
+    - Add the Settings tab and screen with the sections Profile (display name, Start of week), Appearance (theme), Currency (currency row, symbol position, read-only decimal places, preview), Categories (Manage categories), and About ("Works offline. Your data stays on this phone."). No Payment capture section yet; slice 3 adds it.
+    - Every control writes at once; a failed write shows "Couldn't save this setting." and the control shows the stored value again.
+    - Tests: a display name appears trimmed as the Home greeting and a blank one shows "Your money"; every setting survives closing and reopening the database file; a forced write failure reverts the control; the screen contains no sign-in, sync, backup, email, password, photo, or phone-number control.
+    - _Requirements: 16.1, 16.2, 16.3, 19.1, 19.2, 19.3, 19.4, 20.1, 20.2, 33.4_
+  - [ ] 2.2 Theme switching
+    - Connect the theme control to `FinanceTheme`: System follows the phone; Light and Dark apply live with no activity restart.
+    - Tests: switching theme recomposes with the new scheme and the activity is not recreated; the income and expense tokens reach at least 4.5:1 against their surfaces in both schemes.
+    - _Requirements: 18.1, 18.2, 18.3, 57.3_
+  - [ ] 2.3 Currency picker and currency change
+    - Implement the picker (pinned six, then A–Z; search on code or name; "No currency matches '{query}'"), the symbol-position control, and the decimal-places and preview rows.
+    - Empty ledger: apply at once. Ledger with rows: the confirm dialog with the real old and new example. Confirm writes the currency code and the new default symbol position only.
+    - Tests: MYR to JPY keeps 124050 minor units and shows `¥ 124,050`; JPY entry rejects a separator; EUR in de-DE shows `1.240,50 €`; the dialog appears only when the ledger has rows; no `amount_minor` changes on any switch.
+    - _Requirements: 17.1, 17.2, 17.4, 45.6, 46.1, 46.2, 46.3, 46.4, 46.5_
+  - [ ] 2.4 Categories screen
+    - Implement Settings › Manage categories with Expense and Income tabs, a rename dialog with the "Name can't be empty" error, and a Visible switch. No add-category action.
+    - Tests: a rename shows on existing Home rows; hiding removes the chip from the form while existing rows keep the category and editing keeps it selected; an empty name is rejected.
+    - _Requirements: 44.2, 44.3, 44.4, 44.5_
+  - [ ] 2.5 Checkpoint: slice 2
+    - Run the checks.
+    - Report the PRD acceptance lines met: §8.4 bullets 1–5 (display name, JPY, theme, force-quit, no sign-in, sync, or cloud backup) and the §8.4 formatting examples; §12 "Low storage while saving" (settings).
+    - _Requirements: 16, 17, 18, 19, 20, 33.4, 44, 45, 46_
+
+- [ ] 3. Slice 3: Notification capture (implement from `agents/claude-code.md`)
+  - Not implemented in this session: no `NotificationListenerService`, no listener manifest entry, and no notification-access request. The rules and tests below are the contract for that later session. Use fake notification payloads, never a live bank app.
+  - [ ] 3.1 Listener service and parser (implement from `agents/claude-code.md`)
+    - A `NotificationListenerService` that acts only while capture is on, access is granted, and at least one app is selected; reads title and body for selected packages only; and parses on the device.
+    - One amount plus a direction writes one transaction at once: paid, sent, spent, deducted, or successful payment means expense; received, refund, credited, or incoming means income. Title is the merchant or counterparty, otherwise the app name; time is the post time; category empty; `source = notification`.
+    - The same notification key, or the same app, amount, and normalized title within two minutes, updates the existing row instead of inserting one. No backfill of notifications posted while the listener was not running.
+    - _Requirements: 5, 6, 9.1, 21, 23, 37, 38, 40_
+  - [ ] 3.2 Needs review queue (implement from `agents/claude-code.md`)
+    - `review_items` table through `@AutoMigration(from = 1, to = 2)`; no amount, several amounts, or no direction creates an item and leaves the balance unchanged.
+    - Needs review screen (UI.md §7) with reason chips, Save… through `TransactionForm` with amount chips, Dismiss with Undo, raw text deleted on save or dismiss, and items older than 30 days deleted without ledger writes. Home banner when the count is above 0.
+    - _Requirements: 7, 35, 36_
+  - [ ] 3.3 Settings additions, Android only (implement from `agents/claude-code.md`)
+    - Payment capture section (UI.md §6): explanation, notification-access row opening `ACTION_NOTIFICATION_LISTENER_SETTINGS`, Capture switch (default off, disabled until access is granted), Payment apps screen (installed launchable apps; empty selection captures nothing), the review count, and the access-revoked banner.
+    - Update `verifyManifestPermissions` to allow the listener service only. Still no `INTERNET`, SMS, bank API, or cloud parsing.
+    - _Requirements: 8, 39, 55.1, 55.5_
+  - [ ] 3.4 Acceptance tests (implement from `agents/claude-code.md`)
+    - AT-3.1 (PRD §8.2 bullet 1): with capture on and one app selected, "Payment of RM 12.50 succeeded" from that app, posted while the app is in the background, creates exactly one expense of 1250 minor units with `source = notification`, the app as `source_app`, no category, and the post time; the Home balance includes it.
+    - AT-3.2 (§8.2 bullet 2): posting the same notification again (same key) leaves one row.
+    - AT-3.3 (PRD §10): same app, amount, and normalized title with a different key 119 s later updates the row; at 121 s it inserts a new one.
+    - AT-3.4 (§8.2 bullet 3; §12 no amount): "You have a new transfer." creates a review item "No amount found"; transaction count and balance unchanged.
+    - AT-3.5 (§12 two amounts): "Paid RM 12.50 to Kedai A. Balance RM 88.10" creates a review item "2 amounts found"; balance unchanged.
+    - AT-3.6 (direction): "RM 12.50 Kedai A" creates a review item "Direction unclear".
+    - AT-3.7 (§12 not selected): a notification from an unselected package creates no row, no review item, and stores no text.
+    - AT-3.8 (§8.2 bullet 4): with capture off, a payment notification creates nothing; earlier captured rows remain.
+    - AT-3.9 (§12 access revoked): after access is revoked, new notifications create nothing, saved rows remain, and Settings shows the access-off banner with the switch off.
+    - AT-3.10 (§12 updated by the app): an update to the same notification with an edited time updates that row's time; still one row.
+    - AT-3.11 (§12 listener not running): notifications posted while capture was off are not created when capture turns on.
+    - AT-3.12 (Needs review): Save… writes a `notification` row and deletes the item and its raw text; Dismiss deletes them when the Undo snackbar ends; an item 31 days old is purged with no ledger write.
+    - AT-3.13 (§8.4 bullet 6; §8.2 bullet 5; §8.5 bullet 2), instrumented on the AVD: a notification posted after the app is swiped away, and one posted in airplane mode, each register.
+    - AT-3.14 (PRD §11): the service opens no socket (no `INTERNET` permission; `verifyManifestPermissions` passes) and no log line contains the payload's amount, title, or text (checked with Robolectric `ShadowLog`).
+    - AT-3.15 (notification ID reuse, design.md risk): two different payments posted under one reused notification ID; record the outcome and settle the rule with the person before shipping.
+    - _Requirements: 5, 6, 7, 8, 9.1, 21, 23, 35, 36, 37, 38, 39, 40, 55.3_
+  - [ ] 3.5 Checkpoint: slice 3
+    - Walk through each PRD §8.2 acceptance bullet and point to the test that proves it, as `agents/claude-code.md` requires. Bullet 6 (iOS) is not applicable to this Android-only project.
+    - _Requirements: 5, 6, 7, 8, 9, 10, 21, 23, 35, 36, 37, 38, 39, 40_
+
+- [ ] 4. Slice 4: CSV import
+  - [ ] 4.1 Picking and reading a statement
+    - Add the "Import a bank statement" card to Add ("CSV or PDF. Read on this phone, nothing is uploaded."); open `OpenDocument` with the UI.md MIME types (`text/csv`, `text/comma-separated-values`, `application/pdf`); read the display name and bytes into memory with the size caps; decide CSV, PDF, or unsupported from the MIME type and content.
+    - Add the import nav graph with `ImportViewModel`, the "Reading {file}…" screen with Cancel, and the full-screen file errors with Choose another file and Enter by hand.
+    - Tests: an OFX file shows the unsupported message; an unreadable stream shows "Couldn't open this file."; Cancel writes nothing; no temporary file remains after the import closes.
+    - _Requirements: 14.1, 48.1, 48.2, 48.3, 48.6, 48.7, 48.8_
+  - [ ] 4.2 CSV reader
+    - Implement decoding (BOM, strict UTF-8, Windows-1252 fallback), delimiter detection, the RFC 4180 reader, and the header search over the first 20 rows.
+    - Tests: quoted commas and newlines, doubled quotes, a BOM, a semicolon file with decimal commas, a preamble above the header, a file with no header, and a header with no rows.
+    - _Requirements: 48.4, 49.1_
+  - [ ] 4.3 Column detection, dates, and amounts
+    - Implement header recognition and priorities, the clear-or-ambiguous decision, date-format inference with the locale tie-break, year-less dates with year inference, the amount grammar with per-column decimal separator, currency decimal enforcement, and the row outcomes (unreadable, dropped, ignored). Record the currencies seen.
+    - Tests: debit and credit columns give expense and income; a signed column gives expense for negative and income for positive; an unparseable date is counted unreadable; a zero amount and an empty debit and credit are dropped and not counted; two currencies in one file set the mixed flag; `12.50` with JPY active is unreadable; `dd/MM` against `MM/dd` with every day 12 or less is ambiguous; a December-to-January statement gets the right years; "nothing parseable" reports "None of the {n} lines could be read."
+    - _Requirements: 11.1, 11.3, 28.1, 29.1, 30.1, 48.5, 49.1, 49.2, 49.6_
+  - [ ] 4.4 Duplicate detection and import planning
+    - Implement `TitleNormalizer`, `DuplicateDetector` (PRD §10 rule plus source hash), `SourceHash`, and `ImportPlanner`, with stored entries loaded by one query over the file's date range.
+    - Unit tests (required by kiro.md, CSV duplicate detection): same date, amount, and title match; a different date, amount, or title does not; extra and non-breaking spaces and case differences still match; containment matches at 8 characters on both sides and not when one side has 7; manual and notification rows are matched as well as imported ones; a title edited in an earlier import is still caught by the hash; two identical rows in one file both start checked on the first import and both start unchecked on the second.
+    - _Requirements: 13.1, 13.3, 50.2, 53.1, 53.2, 53.3, 53.4_
+  - [ ] 4.5 Match columns screen
+    - Implement UI.md §5.2: a sample of the header and the first rows, dropdowns prefilled with detections, the amount-layout radio, Date format, Continue enabled only when the required fields are set, and the "No rows could be read with these columns…" error.
+    - Tests: Continue stays disabled until the required fields are set; a mapping that reads nothing shows the error; a valid mapping reaches the Preview.
+    - _Requirements: 49.3, 49.4, 49.5_
+  - [ ] 4.6 Import preview screen
+    - Implement UI.md §5.3: the header counts, the mixed-currency and all-duplicates banners, Select all and Select none, row checkboxes, the duplicate warning line, the edit sheet (type, non-blank title, category), the Save label and disabled state, the discard dialog, and the save-failure dialog.
+    - Tests: duplicates start unchecked with the warning; no checked row disables Save as "Select rows to save"; discarding writes nothing; the mixed-currency banner names the active symbol; unreadable rows are counted and never listed.
+    - _Requirements: 12.4, 13.2, 13.4, 28.2, 30.2, 50.1, 50.2, 50.3, 50.4, 50.5, 53.5_
+  - [ ] 4.7 Atomic commit and result
+    - Implement `ImportRepository.commit` in one `withTransaction` (batch record plus rows with `source = import`, batch id, source hash, active currency, and 00:00 local time) and the result sheet on Home (latest month with rows selected, saved and skipped counts, month chips).
+    - Robolectric tests: a debit/credit CSV is saved with the right types; unchecked rows are absent from the database; importing the same file twice adds zero rows; a commit forced to fail mid-batch with `PRAGMA max_page_count` leaves zero rows from that batch, and Try again succeeds once space is available; the batch record has the file name and counts.
+    - _Requirements: 11.2, 12.1, 12.2, 12.3, 13.1, 13.2, 33.3, 51.1, 51.3, 51.4, 54.1, 54.2, 54.3_
+  - [ ] 4.8 Offline end-to-end verification
+    - Add an instrumented test with airplane mode on: add a transaction, import a fixture CSV through a file URI in app storage, change currency, recreate the activity, and assert all three changes.
+    - Run manual check 1 from design.md (force-stop, reopen, logcat, network inspection).
+    - _Requirements: 14.2, 22.1, 22.2, 24.1, 25.3_
+  - [ ] 4.9 Import performance
+    - Add a JVM test that parses and plans a generated 500-row CSV against 5,000 stored entries and asserts it finishes well under 5 s, and time the same import on the AVD.
+    - _Requirements: 56.3_
+  - [ ] 4.10 Checkpoint: slice 4
+    - Run the checks.
+    - Report the PRD acceptance lines met: §8.3 bullets 1–4 (debit/credit types, unchecked rows absent, same file twice, offline import); §8.5 bullets 1, 3, and 4 (offline persistence, no failed-request messages, no connections); §12 rows "Statement row with an unparseable date", "Statement row with zero amount", "Two currencies inside one CSV", and "Low storage while saving" (imports).
+    - _Requirements: 11, 12, 13, 14, 22, 24, 25, 28, 29, 30, 33.3, 48, 49, 50, 51, 53, 54, 56.3_
+
+- [ ] 5. Slice 5: PDF import
+  - [ ] 5.1 PDF loading and text extraction
+    - Add `pdfbox-android`; initialise it once; load from the in-memory bytes within the size cap; extract text page by page with cancellation checks; detect the missing text layer (fewer than 20 non-whitespace characters); report "password needed" on `InvalidPasswordException`.
+    - Build the synthetic Maybank-style fixture from design.md (invented data only), written as text and as a PDF with PDFBox, plus a password-protected copy and an image-only PDF.
+    - Tests: the text PDF yields its lines; the image-only PDF shows the "no readable text" message and creates no records; the protected copy reports "password needed"; an unreadable file shows "Couldn't open this file."
+    - _Requirements: 15.1, 15.2, 48.6, 52.1_
+  - [ ] 5.2 Password prompt
+    - Add the `PdfPassword` screen to `ImportGraph` as drawn in design.md: masked field with show/hide, Open disabled while empty, the wrong-password message, unlimited retries, Cancel and Back to Add. Keep the password out of `rememberSaveable`, `SavedStateHandle`, and logs, and drop it once the file opens.
+    - Tests: the right password continues to the Preview; a wrong one shows "That password didn't open the file." and allows another try; Cancel writes nothing; the saved-state bundle holds no password; `ShadowLog` shows no password.
+    - _Requirements: 58.1, 58.2, 58.3, 58.4, 58.5, 55.3_
+  - [ ] 5.3 Maybank savings layout
+    - Implement the `PdfLayout` interface and `MaybankSavingsLayout` from design.md: the match rule, the per-page table region, the unanchored row-header pattern, the trailing-sign direction, the detail lines across page breaks, the title rules, and the source-hash input.
+    - Tests on the synthetic fixture: every row found, including the glued-line and page-break cases; types from `+` and `-`; each title-rule example from design.md; beginning, ending, and total lines never become rows; the parsed income and expense sums equal the fixture's TOTAL CREDIT and TOTAL DEBIT.
+    - Add the optional local test that reads `FT_SAMPLE_PDF` and `FT_SAMPLE_PDF_PASSWORD`, parses your real statement, and asserts the totals self-check; skipped when the variables are unset, nothing written or committed.
+    - _Requirements: 28.1, 29.1, 52.1, 52.2, 52.3, 52.4, 52.6_
+  - [ ] 5.4 Generic line layout
+    - Implement `GenericLineLayout` as the fallback: leading date token, money tokens with the last as running balance when there are two or more, direction from markers or from the balance change, year inference from the latest full date, the decimal rules, and unreadable counting.
+    - Tests on synthetic statement text: `DR`/`CR`, trailing minus, and parentheses markers; direction from the running balance; a line with no determinable direction counted unreadable; a December-to-January year rollover; a zero-amount line dropped; summary lines without a date ignored; a non-Maybank PDF falls through to this layout.
+    - _Requirements: 28.1, 29.1, 52.1, 52.5, 52.6_
+  - [ ] 5.5 Same preview and confirm path
+    - Route PDF rows from either layout through `ImportPlanner`, the Preview, the commit, and the result sheet, which shows the unreadable line count for PDFs only when it is above 0.
+    - Robolectric tests: a PDF import saves only checked rows; a second import of the same PDF adds zero rows; a password-protected PDF imports after the right password; an image-only PDF creates no records; the result sheet shows the unreadable count.
+    - _Requirements: 13.1, 14.1, 14.2, 51.2, 52.7, 58.3_
+  - [ ] 5.6 Checkpoint: slice 5
+    - Run the checks, and the optional real-statement test if you have set the two variables.
+    - Report the PRD acceptance lines met: §8.3 bullet 4 (offline import) for PDF and bullet 5 (no text layer); §12 rows "Statement row with an unparseable date" and "Statement row with zero amount" for PDF rows; plus the review decision on password-protected PDFs.
+    - _Requirements: 14, 15, 28, 29, 51.2, 52, 58_

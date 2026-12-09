@@ -1,0 +1,21 @@
+# Gradle and build output
+.gradle/
+build/
+**/build/
+.kotlin/
+local.properties
+captures/
+*.apk
+*.aab
+*.hprof
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Never commit real bank statements or exports
+*.pdf
+!app/src/test/resources/**/*.pdf
+*.csv
+!app/src/test/resources/**/*.csv

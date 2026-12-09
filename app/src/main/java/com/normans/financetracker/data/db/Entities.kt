@@ -1,0 +1,136 @@
+package com.normans.financetracker.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.normans.financetracker.domain.ThemeSetting
+import com.normans.financetracker.domain.TxSource
+import com.normans.financetracker.domain.TxType
+import com.normans.financetracker.domain.WeekStart
+import java.time.Instant
+import java.time.LocalDate
+
+/** One ledger row (PRD §9). `amountMinor` is always positive; the sign comes from [type]. */
+@Entity(
+    tableName = "transactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["category_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+        ForeignKey(
+            entity = ImportBatchEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["import_batch_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [
+        Index("local_date"),
+        Index("source_hash"),
+        Index("notification_key"),
+        Index("category_id"),
+        Index("import_batch_id"),
+    ],
+)
+data class TransactionEntity(
+    @PrimaryKey val id: String,
+    val type: TxType,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    @ColumnInfo(name = "currency_code") val currencyCode: String,
+    val title: String,
+    @ColumnInfo(name = "category_id") val categoryId: String?,
+    val note: String?,
+    @ColumnInfo(name = "occurred_at") val occurredAt: Instant,
+    @ColumnInfo(name = "utc_offset_min") val utcOffsetMinutes: Int,
+    @ColumnInfo(name = "local_date") val localDate: LocalDate,
+    val source: TxSource,
+    @ColumnInfo(name = "import_batch_id") val importBatchId: String?,
+    @ColumnInfo(name = "source_hash") val sourceHash: String?,
+    @ColumnInfo(name = "source_app") val sourceApp: String?,
+    @ColumnInfo(name = "notification_key") val notificationKey: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+    @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+)
+
+/** Built-in category. [seedKey] is stable across renames and picks the icon. */
+@Entity(tableName = "categories", indices = [Index(value = ["seed_key"], unique = true)])
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "seed_key") val seedKey: String,
+    val name: String,
+    val kind: TxType,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    val hidden: Boolean,
+)
+
+/** The single settings row (PRD §9). Capture fields are used by slice 3 only. */
+@Entity(tableName = "settings")
+data class SettingsEntity(
+    @PrimaryKey val id: Int = SINGLE_ROW_ID,
+    @ColumnInfo(name = "display_name") val displayName: String?,
+    val theme: ThemeSetting,
+    @ColumnInfo(name = "currency_code") val currencyCode: String,
+    @ColumnInfo(name = "symbol_after") val symbolAfter: Boolean,
+    @ColumnInfo(name = "week_start") val weekStart: WeekStart,
+    @ColumnInfo(name = "capture_enabled", defaultValue = "0") val captureEnabled: Boolean = false,
+    @ColumnInfo(name = "capture_app_ids", defaultValue = "") val captureAppIds: String = "",
+) {
+    companion object {
+        const val SINGLE_ROW_ID = 1
+    }
+}
+
+/** Metadata for one confirmed import. The statement file itself is never stored. */
+@Entity(tableName = "import_batches")
+data class ImportBatchEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "file_name") val fileName: String,
+    @ColumnInfo(name = "imported_at") val importedAt: Instant,
+    @ColumnInfo(name = "rows_saved") val rowsSaved: Int,
+    @ColumnInfo(name = "rows_skipped") val rowsSkipped: Int,
+)
+
+data class MonthTotals(
+    @ColumnInfo(name = "row_count") val rowCount: Int,
+    @ColumnInfo(name = "income_minor") val incomeMinor: Long,
+    @ColumnInfo(name = "expense_minor") val expenseMinor: Long,
+) {
+    companion object {
+        val EMPTY = MonthTotals(0, 0, 0)
+    }
+}
+
+/** A month-list row with its category joined in. */
+data class TransactionListRow(
+    @Embedded val tx: TransactionEntity,
+    @ColumnInfo(name = "category_name") val categoryName: String?,
+    @ColumnInfo(name = "category_key") val categoryKey: String?,
+)
+
+/** The detail screen's row: category plus the import batch it came from, if any. */
+data class TransactionDetailRow(
+    @Embedded val tx: TransactionEntity,
+    @ColumnInfo(name = "category_name") val categoryName: String?,
+    @ColumnInfo(name = "category_key") val categoryKey: String?,
+    @ColumnInfo(name = "batch_file_name") val batchFileName: String?,
+    @ColumnInfo(name = "batch_imported_at") val batchImportedAt: Instant?,
+)
+
+/** What the duplicate check needs from a stored transaction (PRD §10). */
+data class StoredEntryRow(
+    val id: String,
+    val title: String,
+    @ColumnInfo(name = "local_date") val localDate: LocalDate,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    @ColumnInfo(name = "source_hash") val sourceHash: String?,
+)
+
+data class LatestAmountRow(
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+)
