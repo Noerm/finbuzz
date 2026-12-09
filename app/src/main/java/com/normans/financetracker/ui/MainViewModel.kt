@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.normans.financetracker.AppContainer
 import com.normans.financetracker.data.AppSettings
+import com.normans.financetracker.data.ImportResult
 import com.normans.financetracker.data.db.DatabaseHealth
 import com.normans.financetracker.data.db.DbHealth
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _addPrefill = MutableStateFlow<LocalDate?>(null)
     val addPrefill: StateFlow<LocalDate?> = _addPrefill.asStateFlow()
 
+    private val _importResult = MutableStateFlow<ImportResult?>(null)
+    val importResult: StateFlow<ImportResult?> = _importResult.asStateFlow()
+
+    private val _pickerRequested = MutableStateFlow(false)
+    val pickerRequested: StateFlow<Boolean> = _pickerRequested.asStateFlow()
+
     private val _messages = Channel<UserMessage>(Channel.BUFFERED)
     val messages: Flow<UserMessage> = _messages.receiveAsFlow()
 
@@ -95,6 +102,25 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun consumeAddPrefill() {
         _addPrefill.value = null
+    }
+
+    /** After an import: Home opens on the latest month that received rows (UI.md §5.4). */
+    fun showImportResult(result: ImportResult) {
+        result.latestMonth?.let { _selectedMonth.value = it }
+        _importResult.value = result
+    }
+
+    fun consumeImportResult() {
+        _importResult.value = null
+    }
+
+    /** "Choose another file" returns to Add and reopens the picker. */
+    fun requestPicker() {
+        _pickerRequested.value = true
+    }
+
+    fun consumePickerRequest() {
+        _pickerRequested.value = false
     }
 
     fun post(message: UserMessage) {

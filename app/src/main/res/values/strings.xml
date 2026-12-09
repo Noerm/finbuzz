@@ -136,6 +136,101 @@
     <string name="categories_rename_save">Save</string>
     <string name="categories_rename_cancel">Cancel</string>
 
+    <!-- Import entry (UI.md §5) -->
+    <string name="import_card_title">Import a bank statement</string>
+    <string name="import_card_body">CSV or PDF. Read on this phone, nothing is uploaded.</string>
+
+    <!-- Reading and file errors (UI.md §5.1) -->
+    <string name="import_reading">Reading %1$s…</string>
+    <string name="import_reading_unknown">Reading statement…</string>
+    <string name="import_cancel">Cancel</string>
+    <string name="import_error_no_text">This file has no readable text. It looks like a scan or photo. Export a CSV from your bank, or enter transactions by hand.</string>
+    <string name="import_error_unsupported">Finance Tracker can read CSV files and PDF statements with text.</string>
+    <string name="import_error_no_rows">No transactions found in this file.</string>
+    <plurals name="import_error_nothing_readable">
+        <item quantity="one">None of the %1$d line could be read.</item>
+        <item quantity="other">None of the %1$d lines could be read.</item>
+    </plurals>
+    <string name="import_error_cannot_open">Couldn\'t open this file.</string>
+    <string name="import_choose_another">Choose another file</string>
+    <string name="import_enter_by_hand">Enter by hand</string>
+
+    <!-- PDF password (design.md, Requirement 58) -->
+    <string name="password_title">Open statement</string>
+    <string name="password_body">%1$s is protected with a password.</string>
+    <string name="password_label">Password</string>
+    <string name="password_wrong">That password didn\'t open the file.</string>
+    <string name="password_note">The password is used only to open this file. It isn\'t saved.</string>
+    <string name="password_open">Open</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
+
+    <!-- Match columns (UI.md §5.2) -->
+    <string name="mapping_title">Match columns</string>
+    <string name="mapping_intro">We couldn\'t tell which column is which. Sample from your file:</string>
+    <string name="mapping_date">Date column</string>
+    <string name="mapping_description">Description column</string>
+    <string name="mapping_amounts">Amounts</string>
+    <string name="mapping_split">Separate debit/credit</string>
+    <string name="mapping_signed">One signed column</string>
+    <string name="mapping_debit">Debit (expense)</string>
+    <string name="mapping_credit">Credit (income)</string>
+    <string name="mapping_amount">Amount</string>
+    <string name="mapping_date_format">Date format</string>
+    <string name="mapping_unset">Choose…</string>
+    <string name="mapping_continue">Continue</string>
+    <string name="mapping_no_rows">No rows could be read with these columns. Check the date and amount columns.</string>
+    <string name="mapping_column_n">Column %1$d</string>
+
+    <!-- Import preview (UI.md §5.3) -->
+    <plurals name="preview_title">
+        <item quantity="one">Review %1$d row</item>
+        <item quantity="other">Review %1$d rows</item>
+    </plurals>
+    <string name="preview_selected">%1$d selected</string>
+    <plurals name="preview_duplicates">
+        <item quantity="one">%1$d possible duplicate</item>
+        <item quantity="other">%1$d possible duplicates</item>
+    </plurals>
+    <plurals name="preview_unreadable">
+        <item quantity="one">%1$d line unreadable</item>
+        <item quantity="other">%1$d lines unreadable</item>
+    </plurals>
+    <string name="preview_mixed_currency">This file has more than one currency. Amounts were not converted; all rows use %1$s.</string>
+    <string name="preview_all_duplicates">Everything in this file is already in your ledger.</string>
+    <string name="preview_select_all">Select all</string>
+    <string name="preview_select_none">Select none</string>
+    <string name="preview_duplicate_of">Possible duplicate of \"%1$s\" on %2$s</string>
+    <string name="preview_no_category">No category</string>
+    <plurals name="preview_save">
+        <item quantity="one">Save %1$d transaction</item>
+        <item quantity="other">Save %1$d transactions</item>
+    </plurals>
+    <string name="preview_select_rows">Select rows to save</string>
+    <string name="preview_close">Close</string>
+    <string name="preview_include">Include %1$s</string>
+    <string name="preview_discard_title">Discard import?</string>
+    <string name="preview_discard_body">Nothing will be saved.</string>
+    <string name="preview_discard_confirm">Discard</string>
+    <string name="preview_discard_keep">Keep reviewing</string>
+    <string name="preview_failed_title">Import failed. Nothing was saved.</string>
+    <string name="preview_try_again">Try again</string>
+    <string name="preview_edit_done">Done</string>
+
+    <!-- Import result (UI.md §5.4) -->
+    <string name="result_title">Import complete</string>
+    <plurals name="result_saved">
+        <item quantity="one">%1$d saved</item>
+        <item quantity="other">%1$d saved</item>
+    </plurals>
+    <plurals name="result_skipped">
+        <item quantity="one">%1$d skipped as duplicate</item>
+        <item quantity="other">%1$d skipped as duplicates</item>
+    </plurals>
+    <string name="result_months">Months updated:</string>
+    <string name="result_month_chip">%1$s · %2$d</string>
+    <string name="result_done">Done</string>
+
     <!-- Corrupt database (UI.md §2) -->
     <string name="corrupt_title">Finance Tracker can\'t open its data.</string>
     <string name="corrupt_body">Your data file was left untouched. Reinstalling the app will delete it.</string>

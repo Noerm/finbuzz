@@ -1,6 +1,9 @@
 package com.normans.financetracker.ui.navigation
 
+import android.net.Uri
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -15,6 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.SavedStateHandle
@@ -43,6 +48,12 @@ import com.normans.financetracker.ui.form.EditScreen
 import com.normans.financetracker.ui.form.TransactionFormViewModel
 import com.normans.financetracker.ui.home.HomeScreen
 import com.normans.financetracker.ui.home.HomeViewModel
+import com.normans.financetracker.statement.FileKinds
+import com.normans.financetracker.statement.StatementReader
+import com.normans.financetracker.ui.statement.ImportCard
+import com.normans.financetracker.ui.statement.ImportResultSheet
+import com.normans.financetracker.ui.statement.ImportScreen
+import com.normans.financetracker.ui.statement.ImportViewModel
 import com.normans.financetracker.ui.settings.CategoriesScreen
 import com.normans.financetracker.ui.settings.CategoriesViewModel
 import com.normans.financetracker.ui.settings.CurrencyPickerScreen
@@ -129,11 +140,27 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     onOpenTransaction = { nav.navigate(DetailRoute(it)) },
                     onHighlightShown = main::consumeHighlight,
                 )
+                val importResult by main.importResult.collectAsStateWithLifecycle()
+                importResult?.let { result ->
+                    ImportResultSheet(result, onMonth = main::selectMonth, onDone = main::consumeImportResult)
+                }
             }
             composable<AddRoute> {
                 val vm: TransactionFormViewModel = viewModel(factory = formFactory(container, editId = null))
                 val prefill by main.addPrefill.collectAsStateWithLifecycle()
+                // System picker, no storage permission; the read grant is used once (UI.md §5.1).
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) nav.navigate(ImportRoute(uri.toString()))
+                }
+                val pickerRequested by main.pickerRequested.collectAsStateWithLifecycle()
+                LaunchedEffect(pickerRequested) {
+                    if (pickerRequested) {
+                        main.consumePickerRequest()
+                        picker.launch(FileKinds.PICKER_MIME_TYPES)
+                    }
+                }
                 AddScreen(
+                    importCard = { ImportCard(onClick = { picker.launch(FileKinds.PICKER_MIME_TYPES) }) },
                     vm = vm,
                     prefillDate = prefill,
                     onPrefillConsumed = main::consumeAddPrefill,
@@ -160,6 +187,41 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     },
                     onDeleteFailed = { main.post(UserMessage(R.string.msg_delete_failed)) },
                     onBackToHome = { nav.popBackStack(HomeRoute, inclusive = false) },
+                )
+            }
+            composable<ImportRoute> { entry ->
+                val uri = Uri.parse(entry.toRoute<ImportRoute>().uri)
+                val resolver = LocalContext.current.contentResolver
+                val locale = LocalConfiguration.current.locales[0]
+                val vm: ImportViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            ImportViewModel(
+                                readFile = { StatementReader(resolver).read(uri) },
+                                imports = container.imports,
+                                settings = container.settings,
+                                time = container.time,
+                                locale = locale,
+                                pdf = container.pdfOpener,
+                            )
+                        }
+                    },
+                )
+                val categories by container.categories.categories().collectAsStateWithLifecycle(emptyList())
+                ImportScreen(
+                    vm = vm,
+                    categories = categories,
+                    onExit = { nav.popBackStack() },
+                    onChooseAnother = {
+                        nav.popBackStack()
+                        main.requestPicker()
+                    },
+                    onEnterByHand = { nav.popBackStack() },
+                    onSaved = { result ->
+                        main.showImportResult(result)
+                        nav.popBackStack()
+                        nav.navigateToTab(HomeRoute)
+                    },
                 )
             }
             composable<SettingsRoute> {

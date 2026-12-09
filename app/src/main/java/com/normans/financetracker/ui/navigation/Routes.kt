@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class EditRoute(val id: String)
 @Serializable data object CurrencyPickerRoute
 @Serializable data object CategoriesRoute
+@Serializable data class ImportRoute(val uri: String)
 
 /** Bottom navigation tabs (UI.md §0): visible on the three tab roots only. */
 enum class Tab(val route: Any, @param:StringRes val label: Int, val icon: ImageVector) {
