@@ -43,10 +43,15 @@ import com.normans.financetracker.ui.form.EditScreen
 import com.normans.financetracker.ui.form.TransactionFormViewModel
 import com.normans.financetracker.ui.home.HomeScreen
 import com.normans.financetracker.ui.home.HomeViewModel
+import com.normans.financetracker.ui.settings.CategoriesScreen
+import com.normans.financetracker.ui.settings.CategoriesViewModel
+import com.normans.financetracker.ui.settings.CurrencyPickerScreen
+import com.normans.financetracker.ui.settings.CurrencyPickerViewModel
+import com.normans.financetracker.ui.settings.SettingsScreen
+import com.normans.financetracker.ui.settings.SettingsViewModel
 import java.time.YearMonth
 
-/** Tabs present in this build. Settings joins in slice 2. */
-private val enabledTabs: List<Tab> = listOf(Tab.HOME, Tab.ADD)
+private val enabledTabs: List<Tab> = Tab.entries
 
 fun NavController.navigateToTab(route: Any) {
     navigate(route) {
@@ -156,6 +161,30 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     onDeleteFailed = { main.post(UserMessage(R.string.msg_delete_failed)) },
                     onBackToHome = { nav.popBackStack(HomeRoute, inclusive = false) },
                 )
+            }
+            composable<SettingsRoute> {
+                val vm: SettingsViewModel = viewModel(factory = viewModelFactory { initializer { SettingsViewModel(container.settings) } })
+                SettingsScreen(
+                    vm = vm,
+                    onOpenCurrency = { nav.navigate(CurrencyPickerRoute) },
+                    onOpenCategories = { nav.navigate(CategoriesRoute) },
+                    onFailure = main::post,
+                )
+            }
+            composable<CurrencyPickerRoute> {
+                val vm: CurrencyPickerViewModel = viewModel(
+                    factory = viewModelFactory { initializer { CurrencyPickerViewModel(container.settings, container.ledger) } },
+                )
+                CurrencyPickerScreen(
+                    vm = vm,
+                    onBack = { nav.popBackStack() },
+                    onDone = { nav.popBackStack() },
+                    onFailed = { main.post(UserMessage(R.string.msg_setting_failed)) },
+                )
+            }
+            composable<CategoriesRoute> {
+                val vm: CategoriesViewModel = viewModel(factory = viewModelFactory { initializer { CategoriesViewModel(container.categories) } })
+                CategoriesScreen(vm = vm, onBack = { nav.popBackStack() }, onFailure = main::post)
             }
             composable<EditRoute> { entry ->
                 val id = entry.toRoute<EditRoute>().id

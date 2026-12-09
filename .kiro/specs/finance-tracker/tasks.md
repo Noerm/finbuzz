@@ -72,26 +72,26 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Report the PRD acceptance lines met: §8.1 all four bullets; §8.2 bullet 5, manual-entry half; §12 rows "Amount is 0 or negative", "Very large amount", "Delete the only transaction", "Device date changes", "Low storage while saving" (transactions), and "Corrupt database on launch".
     - _Requirements: 1, 2, 3, 4, 9.2, 26, 27, 31, 32, 33.1, 33.2, 34_
 
-- [ ] 2. Slice 2: Settings
-  - [ ] 2.1 Settings repository and screen
+- [x] 2. Slice 2: Settings
+  - [x] 2.1 Settings repository and screen
     - Add the Settings tab and screen with the sections Profile (display name, Start of week), Appearance (theme), Currency (currency row, symbol position, read-only decimal places, preview), Categories (Manage categories), and About ("Works offline. Your data stays on this phone."). No Payment capture section yet; slice 3 adds it.
     - Every control writes at once; a failed write shows "Couldn't save this setting." and the control shows the stored value again.
     - Tests: a display name appears trimmed as the Home greeting and a blank one shows "Your money"; every setting survives closing and reopening the database file; a forced write failure reverts the control; the screen contains no sign-in, sync, backup, email, password, photo, or phone-number control.
     - _Requirements: 16.1, 16.2, 16.3, 19.1, 19.2, 19.3, 19.4, 20.1, 20.2, 33.4_
-  - [ ] 2.2 Theme switching
+  - [x] 2.2 Theme switching
     - Connect the theme control to `FinanceTheme`: System follows the phone; Light and Dark apply live with no activity restart.
     - Tests: switching theme recomposes with the new scheme and the activity is not recreated; the income and expense tokens reach at least 4.5:1 against their surfaces in both schemes.
     - _Requirements: 18.1, 18.2, 18.3, 57.3_
-  - [ ] 2.3 Currency picker and currency change
+  - [x] 2.3 Currency picker and currency change
     - Implement the picker (pinned six, then A–Z; search on code or name; "No currency matches '{query}'"), the symbol-position control, and the decimal-places and preview rows.
     - Empty ledger: apply at once. Ledger with rows: the confirm dialog with the real old and new example. Confirm writes the currency code and the new default symbol position only.
     - Tests: MYR to JPY keeps 124050 minor units and shows `¥ 124,050`; JPY entry rejects a separator; EUR in de-DE shows `1.240,50 €`; the dialog appears only when the ledger has rows; no `amount_minor` changes on any switch.
     - _Requirements: 17.1, 17.2, 17.4, 45.6, 46.1, 46.2, 46.3, 46.4, 46.5_
-  - [ ] 2.4 Categories screen
+  - [x] 2.4 Categories screen
     - Implement Settings › Manage categories with Expense and Income tabs, a rename dialog with the "Name can't be empty" error, and a Visible switch. No add-category action.
     - Tests: a rename shows on existing Home rows; hiding removes the chip from the form while existing rows keep the category and editing keeps it selected; an empty name is rejected.
     - _Requirements: 44.2, 44.3, 44.4, 44.5_
-  - [ ] 2.5 Checkpoint: slice 2
+  - [x] 2.5 Checkpoint: slice 2
     - Run the checks.
     - Report the PRD acceptance lines met: §8.4 bullets 1–5 (display name, JPY, theme, force-quit, no sign-in, sync, or cloud backup) and the §8.4 formatting examples; §12 "Low storage while saving" (settings).
     - _Requirements: 16, 17, 18, 19, 20, 33.4, 44, 45, 46_
