@@ -470,12 +470,18 @@ Built later from `agents/claude-code.md`, which says to follow the existing Room
 - **Slice 3 adds:** the `NotificationListenerService` and its manifest entry; a `<queries>` launcher intent for the app list; a `review_items` table through `@AutoMigration(from = 1, to = 2)` (package, app label, post time, created time, notification key, raw title and text, reason, amounts found, direction and merchant guesses, and the time the item was added, for the 30-day purge); the on-device parser; the Payment capture section in Settings, the Payment apps screen, the Needs review screen, and the Home review banner; the 30-day purge; and one allowlist entry in `verifyManifestPermissions`. Still no `INTERNET`, SMS, or cloud parsing.
 - **Decided in the review on 2026-12-11:**
   - **Notification identity.** A captured notification is identified by its key plus its created time (Android `Notification.when`, the timestamp shown in the notification shade). A delivery with the same key and created time updates that row, and the row's time follows the latest post time, as PRD §10 says for edits. The same key with a different created time is a new payment, so an app that reuses one notification ID for every payment gets one row per payment. The two-minute rule (same app, amount, and normalized title) still applies. `StatusBarNotification.postTime` can't serve as the created time, because it changes on every update.
-  - **First parser set: Maybank.** Sample wording, with the amount and account digits replaced: title "Maybank2u: Transfer", text "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" The sample was cut off after "Did not perform this". Accept both ’ and ' in "You’ve". Only RM amounts count, so "ending 0000" is not an amount.
-  - **Assumed, pending the person's confirmation:** "You’ve transferred RM … to …" is money out. `agents/claude-code.md`'s direction words don't include "transferred", so without this the sample would go to Needs review.
+  - **First parser set: Maybank.** Two samples, with names, amounts, account digits, and references replaced:
+
+    | Notification title | Notification text | Ledger row |
+    |---|---|---|
+    | Maybank2u: Transfer | You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this… | Expense, 1250 minor units, titled "Own account ending 0000" |
+    | Maybank2u: Scan & Pay | You’ve transferred RM 25.00 to AHMAD BIN ALI. REF: 123456789Q. | Expense, 2500 minor units, titled "AHMAD BIN ALI" |
+
+    "You’ve transferred RM … to …" is money out; `agents/claude-code.md`'s direction words don't include "transferred", so the Maybank parser adds it. The title is the counterparty after "to". When the counterparty is the person's own account, the title says so and keeps the account ending, as the person asked. Only RM amounts count, so account endings and the REF are not amounts. Accept both ’ and ' in "You’ve". The first sample was cut off after "Did not perform this"; the parser needs only the first sentence.
 - **Still open for slice 3:**
-  - Transfers to the person's own account: count them as expenses, skip them, or send them to Needs review? If they count as expenses, a later statement import won't flag the same transfer as a duplicate, because the notification names no counterparty and the PRD §10 title rule can't match it.
-  - The rest of the sample text, and samples of a money-in notification and a payment (QR or card).
+  - Maybank's money-in wording: no sample yet. Until one arrives, incoming payments rely on the PRD's generic words (received, refund, credited, incoming) and go to Needs review when those don't match.
   - Which Maybank app posts these notifications, and its package name, to confirm on the person's phone.
+  - Optional, needs the person's approval because it extends PRD §10: Maybank statements show a reference such as `123456789Q` on QR transfer rows, in the same format as the notification's REF. If the values match for the same payment (not yet checked), storing the REF on captured rows would let a statement import flag the matching row even when the titles differ. Own-account transfers carry no such reference in the statement, so an import can't flag them; the person unticks them in the Preview.
 
 ## Open questions
 

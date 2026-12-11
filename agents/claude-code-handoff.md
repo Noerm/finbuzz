@@ -8,7 +8,7 @@ Slices 1, 2, 4, and 5 are built and committed: the ledger and Home, Settings, CS
 
 - `agents/claude-code.md`, then `PRD.md` §8.2, §10, §11, and the notification rows in §12.
 - `UI.md` §6 (Payment capture states), §6.2 (Payment apps), and §7 (Needs review).
-- `.kiro/specs/finance-tracker/tasks.md`, task 3: subtasks 3.1–3.5 and acceptance tests AT-3.1 to AT-3.16.
+- `.kiro/specs/finance-tracker/tasks.md`, task 3: subtasks 3.1–3.5 and acceptance tests AT-3.1 to AT-3.17.
 - `.kiro/specs/finance-tracker/requirements.md`: Requirements 5–9, 21, 23, 35–40, 55.5, and 59. Requirement 10 (iOS) does not apply; this is an Android-only app.
 - `.kiro/specs/finance-tracker/design.md`, section "Slice 3 handoff".
 
@@ -75,20 +75,25 @@ These come from tasks 3.1–3.3; the tasks file has the full lists.
 
 ## Decisions from the person (2026-12-11)
 
-1. **Maybank first.** The first parser set is Maybank's notification wording (Requirement 59). Sample, with the amount and account digits replaced: title "Maybank2u: Transfer", text "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" Accept both ’ and ' in "You’ve". Only RM amounts count, so "ending 0000" is not an amount.
-2. **A notification's identity is its key plus its created time.** The created time is the notification's own timestamp, `Notification.when`. The same key and created time update that row, and the row's time moves to the latest post time. The same key with a different created time is a new payment. The two-minute rule still applies. Don't use `StatusBarNotification.postTime` as the created time; it changes on every update.
+1. **Maybank first** (Requirement 59). Two samples, with names, amounts, account digits, and references replaced:
 
-Assumed, pending the person's confirmation: "You’ve transferred RM … to …" is money out. `agents/claude-code.md`'s direction words don't include "transferred", so without this the sample would go to Needs review.
+   | Notification title | Notification text | Ledger row |
+   |---|---|---|
+   | Maybank2u: Transfer | You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this… | Expense, 1250 minor units, titled "Own account ending 0000" |
+   | Maybank2u: Scan & Pay | You’ve transferred RM 25.00 to AHMAD BIN ALI. REF: 123456789Q. | Expense, 2500 minor units, titled "AHMAD BIN ALI" |
+
+   "You’ve transferred RM … to …" is money out; `agents/claude-code.md`'s direction words don't include "transferred", so the Maybank parser adds it. The title is the counterparty after "to". For the person's own account, the title says so and keeps the account ending. Only RM amounts count, so account endings and the REF are not amounts. Accept both ’ and ' in "You’ve".
+2. **A notification's identity is its key plus its created time.** The created time is the notification's own timestamp, `Notification.when`. The same key and created time update that row, and the row's time moves to the latest post time. The same key with a different created time is a new payment. The two-minute rule still applies. Don't use `StatusBarNotification.postTime` as the created time; it changes on every update.
 
 ## Still open
 
-- Transfers to the person's own account ("to your own account"): count them as expenses, skip them, or send them to Needs review? If they count as expenses, a later statement import won't flag the same transfer as a duplicate, because the notification names no counterparty and the PRD §10 title rule can't match it.
-- The rest of the sample text, which was cut off, and samples of a money-in notification and a payment (QR or card).
+- Maybank's money-in wording: no sample yet. Until one arrives, incoming payments rely on the PRD's generic words (received, refund, credited, incoming) and go to Needs review when those don't match.
 - Which Maybank app posts these notifications, and its package name. Confirm on the person's phone.
+- Optional, only with the person's approval because it extends PRD §10: Maybank statements show a reference such as `123456789Q` on QR transfer rows, in the same format as the notification's REF. If the values match for the same payment (not yet checked), storing the REF on captured rows would let a statement import flag the matching row even when the titles differ.
 
 ## Done means
 
-- Tasks 3.1–3.5 are complete, and AT-3.1 to AT-3.16 exist as tests and pass (AT-3.13 on the Pixel 3a AVD).
+- Tasks 3.1–3.5 are complete, and AT-3.1 to AT-3.17 exist as tests and pass (AT-3.13 on the Pixel 3a AVD).
 - The checks above and `assembleRelease` pass.
 - Each PRD §8.2 acceptance bullet is walked through with the test that proves it, as `agents/claude-code.md` asks. Bullet 6 (iOS) does not apply.
 - The work is committed to the local repository (branch `master`, no remote).

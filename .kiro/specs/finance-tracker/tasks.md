@@ -102,7 +102,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - A `NotificationListenerService` that acts only while capture is on, access is granted, and at least one app is selected; reads title and body for selected packages only; and parses on the device.
     - One amount plus a direction writes one transaction at once: paid, sent, spent, deducted, or successful payment means expense; received, refund, credited, or incoming means income. Title is the merchant or counterparty, otherwise the app name; time is the post time; category empty; `source = notification`.
     - The same notification key and created time (`Notification.when`), or the same app, amount, and normalized title within two minutes, updates the existing row instead of inserting one. The same key with a different created time is a new payment (review decision 2026-12-11). No backfill of notifications posted while the listener was not running.
-    - First parser set: Maybank (review decision 2026-12-11), built from the sample wording and the assumptions in design.md, "Slice 3 handoff". Own-account transfers follow the open decision recorded there.
+    - First parser set: Maybank (review decision 2026-12-11), built from the two samples in design.md, "Slice 3 handoff": "You’ve transferred RM … to …" is money out, titled with the counterparty, and a transfer to the person's own account is titled "Own account ending {digits}".
     - _Requirements: 5, 6, 9.1, 21, 23, 37, 38, 40, 59_
   - [ ] 3.2 Needs review queue (implement from `agents/claude-code.md`)
     - `review_items` table through `@AutoMigration(from = 1, to = 2)`; no amount, several amounts, or no direction creates an item and leaves the balance unchanged.
@@ -128,7 +128,8 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - AT-3.13 (§8.4 bullet 6; §8.2 bullet 5; §8.5 bullet 2), instrumented on the AVD: a notification posted after the app is swiped away, and one posted in airplane mode, each register.
     - AT-3.14 (PRD §11): the service opens no socket (no `INTERNET` permission; `verifyManifestPermissions` passes) and no log line contains the payload's amount, title, or text (checked with Robolectric `ShadowLog`).
     - AT-3.15 (reused notification ID, review decision 2026-12-11): two different payments posted under one notification key, with different created times, create two rows.
-    - AT-3.16 (Maybank, Requirement 59): the design.md sample text "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" yields one amount of 1250 minor units, read as money out, and "ending 0000" is not read as an amount.
+    - AT-3.16 (Maybank own-account transfer, Requirement 59): with capture on and the Maybank app selected, "Maybank2u: Transfer" / "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" creates one expense of 1250 minor units titled "Own account ending 0000"; "0000" is not read as an amount.
+    - AT-3.17 (Maybank Scan & Pay, Requirement 59): "Maybank2u: Scan & Pay" / "You’ve transferred RM 25.00 to AHMAD BIN ALI. REF: 123456789Q." creates one expense of 2500 minor units titled "AHMAD BIN ALI"; the REF is not read as an amount.
     - _Requirements: 5, 6, 7, 8, 9.1, 21, 23, 35, 36, 37, 38, 39, 40, 55.3, 59_
   - [ ] 3.5 Checkpoint: slice 3
     - Walk through each PRD §8.2 acceptance bullet and point to the test that proves it, as `agents/claude-code.md` requires. Bullet 6 (iOS) is not applicable to this Android-only project.

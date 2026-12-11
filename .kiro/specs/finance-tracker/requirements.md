@@ -808,5 +808,7 @@ Source: PRD §15 Q5, answered in the review on 2026-12-11. Slice 3.
 
 #### Acceptance Criteria
 
-1. THE Capture service SHALL ship with a parser for Maybank's notification wording as its first parser set, tested with sample text whose amounts and account digits are replaced (design.md, "Slice 3 handoff").
-2. THE parser SHALL read amounts written with the RM marker, such as "RM 12.50", and SHALL NOT read account digits (such as "account ending 0000"), references, or phone numbers as amounts.
+1. THE Capture service SHALL ship with a parser for Maybank's notification wording as its first parser set, tested with sample text whose names, amounts, account digits, and references are replaced (design.md, "Slice 3 handoff").
+2. THE parser SHALL read amounts written with the RM marker, such as "RM 12.50", and SHALL NOT read account digits (such as "account ending 0000"), references (such as "REF: 123456789Q"), or phone numbers as amounts.
+3. WHEN a Maybank notification says "You’ve transferred RM {amount} to {counterparty}", THE Capture service SHALL record it as money out, titled with the counterparty.
+4. WHEN the counterparty is the person's own account ("your own account ending {digits}"), THE Capture service SHALL title the row "Own account ending {digits}".
