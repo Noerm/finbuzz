@@ -9,6 +9,7 @@ import com.normans.financetracker.statement.ParsedRow
 import com.normans.financetracker.statement.ParsedStatement
 import com.normans.financetracker.statement.PartialDate
 import com.normans.financetracker.statement.StatementKind
+import com.normans.financetracker.statement.StatementKinds
 import com.normans.financetracker.statement.TableParser
 import com.normans.financetracker.statement.csv.CsvStatementParser
 import java.math.BigDecimal
@@ -281,6 +282,8 @@ object GenericLineLayout : PdfLayout {
 
     override fun parse(pages: List<String>, ctx: PdfParseContext): ParsedStatement {
         val lines = pages.flatMap { it.lines() }.map { it.trim() }.filter { it.isNotEmpty() }
+        // On a card statement, an amount with no marker is a charge (Requirement 61.4).
+        val card = StatementKinds.isCardStatement(pages.joinToString("\n"))
         // Year-less rows take their year from the latest full date anywhere in the file (statement date).
         val fullDates = lines.flatMap { line -> fullDate.findAll(line).map { it.value }.toList() }
         val anchor = DateParsing.latestFullDate(fullDates, ctx.dateOrder) ?: ctx.today
@@ -312,6 +315,7 @@ object GenericLineLayout : PdfLayout {
             }
             val type: TxType? = when {
                 explicit -> if (cell.negative) TxType.EXPENSE else TxType.INCOME
+                card && balance == null -> TxType.EXPENSE
                 balance != null && previousBalance != null -> {
                     val delta = balance.subtract(previousBalance)
                     when {

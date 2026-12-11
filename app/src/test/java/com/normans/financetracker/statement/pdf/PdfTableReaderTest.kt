@@ -119,6 +119,36 @@ class PdfTableReaderTest {
         assertNull(totals(doc, s))
     }
 
+    /** Reported 2026-12-11: a card statement with boxed cells read as one credit and 18 unreadable lines. */
+    @Test fun boxedCardStatementWithCentredHeadingsAndTwoCards() {
+        val doc = document(AllianceStyleFixture.pages())
+        val reading = PdfReaders.read(doc, ctx)
+        assertTrue("read as ${reading::class.simpleName}", reading is PdfReading.Table)
+        val t = reading as PdfReading.Table
+        val s = parse(t.source)
+        assertEquals(AllianceStyleFixture.expected.map { it.title }, s.rows.map { it.description })
+        assertEquals(AllianceStyleFixture.expected.map { LocalDate.parse(it.date) }, s.rows.map { it.date })
+        assertEquals(AllianceStyleFixture.expected.map { it.amount }, s.rows.map { it.amountMinor })
+        assertEquals(AllianceStyleFixture.expected.map { if (it.income) TxType.INCOME else TxType.EXPENSE }, s.rows.map { it.type })
+        assertEquals(0, s.unreadable)
+    }
+
+    @Test fun theLineReaderTreatsUnmarkedCardAmountsAsChargesAndCrAsCredits() {
+        val lines = listOf(
+            "Statement of Credit Card Account",
+            "27/10/26 27/10/26 FPX PAYMENT- THANK YOU 500.00 CR",
+            "14/10/26 15/10/26 KEDAI CONTOH SEPANG MYS 23.00",
+            "15/10/26 17/10/26 KEDAI LAIN PUTRAJAYA MYS 20.00",
+        )
+        val s = GenericLineLayout.parse(listOf(lines.joinToString("\n")), ctx)
+        assertEquals(listOf(TxType.INCOME, TxType.EXPENSE, TxType.EXPENSE), s.rows.map { it.type })
+        assertEquals(0, s.unreadable)
+        // Without the card wording the same lines still have no direction: counted, never guessed.
+        val plain = GenericLineLayout.parse(listOf(lines.drop(1).joinToString("\n")), ctx)
+        assertEquals(listOf(TxType.INCOME), plain.rows.map { it.type })
+        assertEquals(2, plain.unreadable)
+    }
+
     @Test fun aStatementWithoutAHeadingFallsBackToTheLineReader() {
         val doc = document(TableFixtures.noHeading())
         assertNull(PdfTableReader.read(doc.words))

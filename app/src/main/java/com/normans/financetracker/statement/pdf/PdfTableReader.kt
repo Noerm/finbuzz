@@ -50,6 +50,9 @@ object PdfTableReader {
     private val pageEndLabels = listOf(
         "balance c f", "balance carried forward", "carried forward", "continued", "bersambung", "to be continued",
     )
+    // A subtotal inside the table, such as one card's "CHARGES THIS MONTH: 1,987.60" before the next card's rows.
+    // It closes the row above without ending the table.
+    private val subtotalLabels = listOf("charges this month", "caj bulan ini", "total charges", "jumlah caj")
     private val totalLabels = listOf("total", "jumlah", "sub total", "subtotal")
 
     fun isMoney(text: String): Boolean = money.matches(text.trim())
@@ -193,12 +196,29 @@ object PdfTableReader {
         return columns.sortedBy { it.x0 }
     }
 
-    /** A line under a heading that only adds to its names: a translation, a second word, or "(RM)". */
-    private fun absorbable(line: PdfLine, columns: List<Draft>): Boolean = candidate(line) && PdfLines.phrases(line).all { p ->
-        val above = columns.filter { overlap(it.x0, it.x1, p.x0, p.x1) > 0 }.maxByOrNull { overlap(it.x0, it.x1, p.x0, p.x1) }
-            ?: return@all false
-        known(p.text) || StatementHeaders.normalize(p.text).isEmpty() ||
-            known(above.name.trimEnd().removeSuffix("/").substringAfterLast(" / ") + " " + p.text)
+    /**
+     * A line under a heading that only adds to its names: a translation, a second word, or "(RM)".
+     * Either every piece is a known name or joins the name above into one, or the line is a
+     * translation: pieces sitting under at least two different heading names and at least half of
+     * them, whatever the words are ("Tarikh Bil Diterima" under "Posting Date"). A description line
+     * has a single piece, and a data line has a date or an amount, so neither is absorbed.
+     */
+    private fun absorbable(line: PdfLine, columns: List<Draft>): Boolean {
+        if (!candidate(line)) return false
+        val phrases = PdfLines.phrases(line)
+        val targets = phrases.map { p ->
+            columns.indices.filter { overlap(columns[it].x0, columns[it].x1, p.x0, p.x1) > 0 }
+                .maxByOrNull { overlap(columns[it].x0, columns[it].x1, p.x0, p.x1) }
+        }
+        if (targets.any { it == null }) return false
+        val names = phrases.indices.all { i ->
+            val p = phrases[i]
+            val above = columns[targets[i]!!]
+            known(p.text) || StatementHeaders.normalize(p.text).isEmpty() ||
+                known(above.name.trimEnd().removeSuffix("/").substringAfterLast(" / ") + " " + p.text)
+        }
+        val distinct = targets.toSet().size
+        return names || (distinct >= 2 && distinct == targets.size && distinct * 2 >= columns.size)
     }
 
     private fun headingAt(lines: List<PdfLine>, i: Int): Heading? {
@@ -378,6 +398,7 @@ object PdfTableReader {
                         return
                     }
                     rows.isNotEmpty() && starts(label, pageEndLabels) -> return // "Balance C/F": the table goes on
+                    !dated && starts(label, subtotalLabels) -> current = null
                     dated -> {
                         unreadable++ // A dated line without an amount: counted, never guessed.
                         current = null
