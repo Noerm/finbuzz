@@ -6,13 +6,13 @@ Finance Tracker is a single-person, offline Android budget app. Home shows the a
 
 Sources, in order of authority: `PRD.md` v1.1, `UI.md` (approved 2026-12-09; the §9 open questions keep their drafted defaults), and `agents/kiro.md`.
 
-Decisions from the spec review on 2026-12-09 are folded in: password-protected PDFs get a password prompt (Requirement 58); Maybank savings statements, from the sample you shared, get a dedicated PDF layout (Requirement 52); the App follows the phone's clock only, with time-zone travel out of scope (Requirement 32); the file picker keeps the UI.md file types.
+Decisions from the spec review on 2026-12-09 are folded in: password-protected PDFs get a password prompt (Requirement 58); Maybank savings statements, from the sample you shared, get a dedicated PDF layout (Requirement 52); the App follows the phone's clock only, with time-zone travel out of scope (Requirement 32); the file picker keeps the UI.md file types. The review on 2026-12-11 settled two slice 3 points: Maybank's notification wording is the first parser set (Requirement 59), and a captured notification is identified by its key plus its created time, so an app that reuses one notification ID for every payment still gets one row per payment (Requirements 6 and 37).
 
 How this document is organised:
 
 - **Requirements 1–40** map one-to-one to the PRD acceptance rules (§8.1–§8.5) and the §12 edge cases, as `agents/kiro.md` asks.
 - **Requirements 41–57** cover PRD and UI.md rules that have no acceptance line of their own (filter, form, detail, categories, formatting, import mapping and preview, duplicates, privacy, performance, accessibility). Without them, tasks for those rules would trace to nothing.
-- **Requirement 58** comes from the spec review (password-protected PDFs).
+- **Requirements 58 and 59** come from the spec reviews (password-protected PDFs; Maybank notifications first).
 - Requirements for slice 3 (notification capture) are written in full so the slice 3 tests can be checked against them. They are implemented later from `agents/claude-code.md`.
 
 ## Glossary
@@ -31,6 +31,8 @@ How this document is organised:
 - **Possible duplicate**: a proposed import row that matches a stored transaction under Requirement 53.
 - **Capture service**: the Android notification listener built in slice 3.
 - **Needs review**: the local queue of notifications that had no single clear amount or no direction (slice 3).
+- **Created time**: the timestamp the payment app sets on a notification (Android `Notification.when`), shown next to it in the notification shade.
+- **Post time**: when Android received the latest version of a notification (`StatusBarNotification.postTime`). It changes every time the app updates the notification.
 
 ## Traceability
 
@@ -69,6 +71,7 @@ How this document is organised:
 | 56 | PRD §13 performance | 1, 4 |
 | 57 | PRD §13 accessibility and contrast; UI.md §1 | 1, 2, 4 |
 | 58 | Spec review decision 2026-12-09 (password-protected PDFs) | 5 |
+| 59 | PRD §15 Q5, answered in the review on 2026-12-11 (Maybank first) | 3 |
 
 PRD §16 success criteria are covered by Requirements 1, 5, 22, 25, 41.3, 43.2, and 47.3.
 
@@ -141,14 +144,15 @@ Source: PRD §8.2 acceptance 1. Slice 3, implemented from `agents/claude-code.md
 
 ### Requirement 6: A repeated delivery does not add a row
 
-Source: PRD §8.2 acceptance 2. Slice 3.
+Source: PRD §8.2 acceptance 2; PRD §10 as changed in the review on 2026-12-11 (identity is the key plus the created time). Slice 3.
 
 **User Story:** As the person, I want a notification delivered twice to count once, so that my expenses are not doubled.
 
 #### Acceptance Criteria
 
-1. WHEN a notification with the same notification key as a captured row is delivered again, THE Capture service SHALL update that row and SHALL NOT insert another.
+1. WHEN a notification with the same notification key and the same created time as a captured row is delivered again, THE Capture service SHALL update that row and SHALL NOT insert another.
 2. WHEN a notification from the same app with the same absolute amount and the same normalized title arrives within two minutes of a captured row, THE Capture service SHALL update that row instead of inserting another.
+3. WHEN a notification has the same notification key as a captured row but a different created time, THE Capture service SHALL treat it as a different payment, unless criterion 2 matches it.
 
 ### Requirement 7: A notification with no amount goes to Needs review
 
@@ -503,7 +507,7 @@ Source: PRD §12, "Same payment notification updated by the payment app". Slice 
 
 #### Acceptance Criteria
 
-1. WHEN a payment app updates a notification that already produced a row, THE Capture service SHALL update that row (including its time when the notification was edited) and SHALL NOT add a second transaction.
+1. WHEN a payment app updates a notification that already produced a row and keeps its key and created time, THE Capture service SHALL update that row (including its time when the notification was edited) and SHALL NOT add a second transaction.
 
 ### Requirement 38: Notification from an app that was not selected
 
@@ -795,3 +799,14 @@ Source: spec review decision on 2026-12-09. Not in UI.md; the screen is defined 
 3. WHEN the password opens the file, THE Importer SHALL continue with the same parsing and Preview as for an unprotected PDF.
 4. WHEN the person taps Cancel, THE App SHALL return to Add and write nothing.
 5. THE App SHALL hold the password in memory only while opening the file, and SHALL NOT store it, log it, or keep it in saved screen state.
+
+### Requirement 59: Maybank notifications come first
+
+Source: PRD §15 Q5, answered in the review on 2026-12-11. Slice 3.
+
+**User Story:** As a Maybank customer, I want Maybank's payment notifications captured first, because Maybank is the bank I use.
+
+#### Acceptance Criteria
+
+1. THE Capture service SHALL ship with a parser for Maybank's notification wording as its first parser set, tested with sample text whose amounts and account digits are replaced (design.md, "Slice 3 handoff").
+2. THE parser SHALL read amounts written with the RM marker, such as "RM 12.50", and SHALL NOT read account digits (such as "account ending 0000"), references, or phone numbers as amounts.

@@ -1,15 +1,15 @@
 # Slice 3 handoff: payment-notification capture
 
-For Claude Code, together with `agents/claude-code.md`. Written by Kiro on 2026-12-11 at commit `53c9230`.
+For Claude Code, together with `agents/claude-code.md`. Written by Kiro on 2026-12-11 at commit `53c9230`, and updated the same day with the person's slice 3 decisions.
 
-Slices 1, 2, 4, and 5 are built and committed: the ledger and Home, Settings, CSV import, and PDF import. Slice 3 is specified but has no code. This file lists what already exists, where slice 3 plugs in, how to run the checks, and the decisions still open. If it disagrees with `PRD.md` or `agents/claude-code.md`, follow those.
+Slices 1, 2, 4, and 5 are built and committed: the ledger and Home, Settings, CSV import, and PDF import. Slice 3 is specified but has no code. This file lists what already exists, where slice 3 plugs in, how to run the checks, and the person's decisions. If it disagrees with `PRD.md` or `agents/claude-code.md`, follow those.
 
 ## Read first
 
 - `agents/claude-code.md`, then `PRD.md` §8.2, §10, §11, and the notification rows in §12.
 - `UI.md` §6 (Payment capture states), §6.2 (Payment apps), and §7 (Needs review).
-- `.kiro/specs/finance-tracker/tasks.md`, task 3: subtasks 3.1–3.5 and acceptance tests AT-3.1 to AT-3.15.
-- `.kiro/specs/finance-tracker/requirements.md`: Requirements 5–9, 21, 23, 35–40, and 55.5. Requirement 10 (iOS) does not apply; this is an Android-only app.
+- `.kiro/specs/finance-tracker/tasks.md`, task 3: subtasks 3.1–3.5 and acceptance tests AT-3.1 to AT-3.16.
+- `.kiro/specs/finance-tracker/requirements.md`: Requirements 5–9, 21, 23, 35–40, 55.5, and 59. Requirement 10 (iOS) does not apply; this is an Android-only app.
 - `.kiro/specs/finance-tracker/design.md`, section "Slice 3 handoff".
 
 ## Already in place
@@ -73,14 +73,22 @@ These come from tasks 3.1–3.3; the tasks file has the full lists.
   - AT-3.14's "nothing logged" check can read Robolectric's `ShadowLog`.
   - A full disk can make SQLite roll back on its own and hide the original error. `ImportRepository.commit` records `SQLiteFullException` inside the transaction for that reason; reuse the pattern for multi-statement writes.
 
-## Decisions to settle with the person
+## Decisions from the person (2026-12-11)
 
-1. Which payment apps' notification wording to support first. PRD §15 Q5 is still open. The parsers need sample notification text with names and amounts replaced, and real samples stay out of the repository.
-2. Reused notification keys (AT-3.15). PRD §10 updates a row on any notification-key match, with no time limit. Some apps reuse one notification ID for every payment, so a second payment would overwrite the first. Record what AT-3.15 shows and agree the rule with the person before shipping.
+1. **Maybank first.** The first parser set is Maybank's notification wording (Requirement 59). Sample, with the amount and account digits replaced: title "Maybank2u: Transfer", text "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" Accept both ’ and ' in "You’ve". Only RM amounts count, so "ending 0000" is not an amount.
+2. **A notification's identity is its key plus its created time.** The created time is the notification's own timestamp, `Notification.when`. The same key and created time update that row, and the row's time moves to the latest post time. The same key with a different created time is a new payment. The two-minute rule still applies. Don't use `StatusBarNotification.postTime` as the created time; it changes on every update.
+
+Assumed, pending the person's confirmation: "You’ve transferred RM … to …" is money out. `agents/claude-code.md`'s direction words don't include "transferred", so without this the sample would go to Needs review.
+
+## Still open
+
+- Transfers to the person's own account ("to your own account"): count them as expenses, skip them, or send them to Needs review? If they count as expenses, a later statement import won't flag the same transfer as a duplicate, because the notification names no counterparty and the PRD §10 title rule can't match it.
+- The rest of the sample text, which was cut off, and samples of a money-in notification and a payment (QR or card).
+- Which Maybank app posts these notifications, and its package name. Confirm on the person's phone.
 
 ## Done means
 
-- Tasks 3.1–3.5 are complete, and AT-3.1 to AT-3.15 exist as tests and pass (AT-3.13 on the Pixel 3a AVD).
+- Tasks 3.1–3.5 are complete, and AT-3.1 to AT-3.16 exist as tests and pass (AT-3.13 on the Pixel 3a AVD).
 - The checks above and `assembleRelease` pass.
 - Each PRD §8.2 acceptance bullet is walked through with the test that proves it, as `agents/claude-code.md` asks. Bullet 6 (iOS) does not apply.
 - The work is committed to the local repository (branch `master`, no remote).

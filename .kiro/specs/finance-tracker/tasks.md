@@ -101,8 +101,9 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
   - [ ] 3.1 Listener service and parser (implement from `agents/claude-code.md`)
     - A `NotificationListenerService` that acts only while capture is on, access is granted, and at least one app is selected; reads title and body for selected packages only; and parses on the device.
     - One amount plus a direction writes one transaction at once: paid, sent, spent, deducted, or successful payment means expense; received, refund, credited, or incoming means income. Title is the merchant or counterparty, otherwise the app name; time is the post time; category empty; `source = notification`.
-    - The same notification key, or the same app, amount, and normalized title within two minutes, updates the existing row instead of inserting one. No backfill of notifications posted while the listener was not running.
-    - _Requirements: 5, 6, 9.1, 21, 23, 37, 38, 40_
+    - The same notification key and created time (`Notification.when`), or the same app, amount, and normalized title within two minutes, updates the existing row instead of inserting one. The same key with a different created time is a new payment (review decision 2026-12-11). No backfill of notifications posted while the listener was not running.
+    - First parser set: Maybank (review decision 2026-12-11), built from the sample wording and the assumptions in design.md, "Slice 3 handoff". Own-account transfers follow the open decision recorded there.
+    - _Requirements: 5, 6, 9.1, 21, 23, 37, 38, 40, 59_
   - [ ] 3.2 Needs review queue (implement from `agents/claude-code.md`)
     - `review_items` table through `@AutoMigration(from = 1, to = 2)`; no amount, several amounts, or no direction creates an item and leaves the balance unchanged.
     - Needs review screen (UI.md §7) with reason chips, Save… through `TransactionForm` with amount chips, Dismiss with Undo, raw text deleted on save or dismiss, and items older than 30 days deleted without ledger writes. Home banner when the count is above 0.
@@ -113,7 +114,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - _Requirements: 8, 39, 55.1, 55.5_
   - [ ] 3.4 Acceptance tests (implement from `agents/claude-code.md`)
     - AT-3.1 (PRD §8.2 bullet 1): with capture on and one app selected, "Payment of RM 12.50 succeeded" from that app, posted while the app is in the background, creates exactly one expense of 1250 minor units with `source = notification`, the app as `source_app`, no category, and the post time; the Home balance includes it.
-    - AT-3.2 (§8.2 bullet 2): posting the same notification again (same key) leaves one row.
+    - AT-3.2 (§8.2 bullet 2): posting the same notification again (same key and created time) leaves one row.
     - AT-3.3 (PRD §10): same app, amount, and normalized title with a different key 119 s later updates the row; at 121 s it inserts a new one.
     - AT-3.4 (§8.2 bullet 3; §12 no amount): "You have a new transfer." creates a review item "No amount found"; transaction count and balance unchanged.
     - AT-3.5 (§12 two amounts): "Paid RM 12.50 to Kedai A. Balance RM 88.10" creates a review item "2 amounts found"; balance unchanged.
@@ -121,16 +122,17 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - AT-3.7 (§12 not selected): a notification from an unselected package creates no row, no review item, and stores no text.
     - AT-3.8 (§8.2 bullet 4): with capture off, a payment notification creates nothing; earlier captured rows remain.
     - AT-3.9 (§12 access revoked): after access is revoked, new notifications create nothing, saved rows remain, and Settings shows the access-off banner with the switch off.
-    - AT-3.10 (§12 updated by the app): an update to the same notification with an edited time updates that row's time; still one row.
+    - AT-3.10 (§12 updated by the app): an update that keeps the key and created time but has a later post time updates that row's time; still one row.
     - AT-3.11 (§12 listener not running): notifications posted while capture was off are not created when capture turns on.
     - AT-3.12 (Needs review): Save… writes a `notification` row and deletes the item and its raw text; Dismiss deletes them when the Undo snackbar ends; an item 31 days old is purged with no ledger write.
     - AT-3.13 (§8.4 bullet 6; §8.2 bullet 5; §8.5 bullet 2), instrumented on the AVD: a notification posted after the app is swiped away, and one posted in airplane mode, each register.
     - AT-3.14 (PRD §11): the service opens no socket (no `INTERNET` permission; `verifyManifestPermissions` passes) and no log line contains the payload's amount, title, or text (checked with Robolectric `ShadowLog`).
-    - AT-3.15 (notification ID reuse, design.md risk): two different payments posted under one reused notification ID; record the outcome and settle the rule with the person before shipping.
-    - _Requirements: 5, 6, 7, 8, 9.1, 21, 23, 35, 36, 37, 38, 39, 40, 55.3_
+    - AT-3.15 (reused notification ID, review decision 2026-12-11): two different payments posted under one notification key, with different created times, create two rows.
+    - AT-3.16 (Maybank, Requirement 59): the design.md sample text "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" yields one amount of 1250 minor units, read as money out, and "ending 0000" is not read as an amount.
+    - _Requirements: 5, 6, 7, 8, 9.1, 21, 23, 35, 36, 37, 38, 39, 40, 55.3, 59_
   - [ ] 3.5 Checkpoint: slice 3
     - Walk through each PRD §8.2 acceptance bullet and point to the test that proves it, as `agents/claude-code.md` requires. Bullet 6 (iOS) is not applicable to this Android-only project.
-    - _Requirements: 5, 6, 7, 8, 9, 10, 21, 23, 35, 36, 37, 38, 39, 40_
+    - _Requirements: 5, 6, 7, 8, 9, 10, 21, 23, 35, 36, 37, 38, 39, 40, 59_
 
 - [x] 4. Slice 4: CSV import
   - [x] 4.1 Picking and reading a statement
