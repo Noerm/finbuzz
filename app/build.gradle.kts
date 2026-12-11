@@ -11,7 +11,12 @@ plugins {
 
 android {
     namespace = "com.normans.financetracker"
-    compileSdk = 37
+    compileSdk {
+        // Compose 1.13 needs Android API 37.1 (a minor SDK release).
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.normans.financetracker"

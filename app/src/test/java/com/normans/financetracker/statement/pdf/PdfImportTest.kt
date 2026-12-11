@@ -2,6 +2,8 @@ package com.normans.financetracker.statement.pdf
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -150,7 +152,10 @@ class PdfImportTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { TestTheme { ImportScreen(vm, emptyList(), {}, {}, {}, {}) } }
         compose.onNodeWithTag("pdf_password").performTextInput("secret-typed")
+        compose.onNodeWithTag("pdf_open").assertIsEnabled()
         restoration.emulateSavedInstanceStateRestore()
+        // After a saved-state round trip the field is empty again, so Open is disabled.
+        compose.onNodeWithTag("pdf_open").assertIsNotEnabled()
         assertTrue(compose.onAllNodes(hasText("secret-typed", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 

@@ -163,10 +163,9 @@ fun SettingsScreen(
 
         SectionHeader(stringResource(R.string.settings_section_categories))
         ListItem(
-            headlineContent = { Text(stringResource(R.string.settings_manage_categories)) },
             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
             modifier = Modifier.clickable(onClick = onOpenCategories),
-        )
+        ) { Text(stringResource(R.string.settings_manage_categories)) }
 
         SectionHeader(stringResource(R.string.settings_section_about))
         Text(stringResource(R.string.settings_about_body), style = MaterialTheme.typography.bodyMedium)
@@ -177,13 +176,12 @@ fun SettingsScreen(
 private fun CurrencyRows(s: AppSettings, onOpenCurrency: () -> Unit, onSymbolAfter: (Boolean) -> Unit) {
     val f = LocalFormatting.current
     ListItem(
-        headlineContent = { Text(stringResource(R.string.settings_currency)) },
         supportingContent = { Text(stringResource(R.string.settings_currency_value, s.currency.code, s.currency.symbol)) },
         trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
         modifier = Modifier
             .clickable(onClick = onOpenCurrency)
             .testTag("settings_currency"),
-    )
+    ) { Text(stringResource(R.string.settings_currency)) }
     Text(stringResource(R.string.settings_symbol_position), style = MaterialTheme.typography.bodyLarge)
     TwoChoice(
         first = stringResource(R.string.settings_symbol_before),
@@ -274,10 +272,9 @@ fun CurrencyPickerScreen(vm: CurrencyPickerViewModel, onBack: () -> Unit, onDone
                 items(state.results, key = { it.code }) { currency ->
                     ListItem(
                         leadingContent = { Text(currency.symbol, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(56.dp)) },
-                        headlineContent = { Text("${currency.code}  ${currency.name}") },
                         trailingContent = { Text(stringResource(R.string.currency_decimals, currency.decimals)) },
                         modifier = Modifier.clickable { vm.pick(currency) },
-                    )
+                    ) { Text("${currency.code}  ${currency.name}") }
                 }
             }
         }
@@ -332,7 +329,6 @@ fun CategoriesScreen(vm: CategoriesViewModel, onBack: () -> Unit, onFailure: (Us
             LazyColumn {
                 items(byKind[kinds[tab].first].orEmpty(), key = { it.id }) { category ->
                     ListItem(
-                        headlineContent = { Text(category.name) },
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 IconButton(onClick = { renaming = category.id to category.name }) {
@@ -346,7 +342,7 @@ fun CategoriesScreen(vm: CategoriesViewModel, onBack: () -> Unit, onFailure: (Us
                                 )
                             }
                         },
-                    )
+                    ) { Text(category.name) }
                     HorizontalDivider()
                 }
             }

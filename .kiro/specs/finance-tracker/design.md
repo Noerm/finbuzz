@@ -42,7 +42,7 @@ Fixed constraints from `agents/kiro.md`: min SDK 26; amounts are `Long` minor un
 |---|---|
 | Toolchain | Gradle wrapper 9.5.0, Android Gradle Plugin 9.3.1 (built-in Kotlin), Kotlin 2.4.20. These match the versions already in the local Gradle cache and Android Studio 2026.2.1. |
 | JDK | JDK 25 from Android Studio's JBR. `java` on `PATH` is 1.8, which cannot run Gradle 9, so `JAVA_HOME` must point to `C:\Program Files\Android\Android Studio\jbr` when running `gradlew`. |
-| SDK levels | `minSdk 26`, `compileSdk 37`, `targetSdk 36` (Play's current requirement; move to 37 before the August 2027 deadline). |
+| SDK levels | `minSdk 26`, `compileSdk 37.1`, `targetSdk 36` (Play's current requirement; move to 37 before the August 2027 deadline). |
 | Modules | One `:app` module. Pure-Kotlin packages (money, time, statement parsing, duplicates) have no Android imports so they run as plain JVM tests. |
 | `applicationId` | `com.normans.financetracker` (from the workspace user name). Change it before the first install if you want another; changing it later creates a separate app with an empty database. |
 | UI libraries | Compose BOM, Material 3, `activity-compose`, `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`, `navigation-compose` with type-safe `@Serializable` routes, `core-splashscreen`, `material-icons-extended` (unused icons are removed by R8). |
@@ -53,7 +53,7 @@ Fixed constraints from `agents/kiro.md`: min SDK 26; amounts are `Long` minor un
 
 Library versions are the latest stable releases that resolve with AGP 9.3.1 and Kotlin 2.4.20, pinned in `gradle/libs.versions.toml` in task 1.1. The build machine needs network access to download them; the app itself never does.
 
-**As built (2026-12-09):** the Compose BOM is pinned to `2026.09.00`, because Compose 1.13 (BOM `2026.11.01` and later) requires compile SDK 37.1 and this machine has API 37.0. Installing SDK Platform 37.1 and bumping the BOM is a one-line change. Release builds keep PDFBox and FontBox whole in `proguard-rules.pro` so encrypted statements open after R8.
+**As built (2026-12-11):** compile SDK 37.1 (SDK Platform 37.1 installed on this machine) with Compose BOM `2026.12.00` (Compose 1.13.1, Material 3 1.5.0); Compose 1.13 requires compile SDK 37.1. Release builds keep PDFBox and FontBox whole in `proguard-rules.pro` so encrypted statements open after R8.
 
 ## Architecture
 

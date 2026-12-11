@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,6 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -74,9 +77,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -175,8 +175,9 @@ private fun FileErrorScreen(error: StatementError, onChooseAnother: () -> Unit, 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PasswordScreen(state: ImportUiState.NeedsPassword, onOpen: (String) -> Unit, onCancel: () -> Unit) {
-    // Plain remember, not rememberSaveable: the password must not enter the saved-instance bundle.
-    var password by remember { mutableStateOf("") }
+    // Plain remember, not rememberTextFieldState (which is saveable): the password must not enter
+    // the saved-instance bundle (Requirement 58.5).
+    val password = remember { TextFieldState() }
     var visible by remember { mutableStateOf(false) }
     BackHandler(onBack = onCancel)
     Scaffold(
@@ -199,19 +200,16 @@ private fun PasswordScreen(state: ImportUiState.NeedsPassword, onOpen: (String) 
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.password_body, state.fileName), style = MaterialTheme.typography.bodyLarge)
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
+            OutlinedSecureTextField(
+                state = password,
                 label = { Text(stringResource(R.string.password_label)) },
-                singleLine = true,
                 isError = state.wrong,
                 supportingText = if (state.wrong) {
                     { Text(stringResource(R.string.password_wrong)) }
                 } else {
                     null
                 },
-                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
                         Icon(
@@ -229,11 +227,12 @@ private fun PasswordScreen(state: ImportUiState.NeedsPassword, onOpen: (String) 
                 OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.import_cancel)) }
                 Button(
                     onClick = {
-                        val typed = password
-                        password = ""
+                        val typed = password.text.toString()
+                        password.clearText()
                         onOpen(typed)
                     },
-                    enabled = password.isNotEmpty() && !state.checking,
+                    enabled = password.text.isNotEmpty() && !state.checking,
+                    modifier = Modifier.testTag("pdf_open"),
                 ) { Text(stringResource(R.string.password_open)) }
             }
         }

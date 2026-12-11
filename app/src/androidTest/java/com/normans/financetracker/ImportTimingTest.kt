@@ -28,13 +28,19 @@ class ImportTimingTest {
         }
         val stored = (0 until 5_000).map { StoredEntryRow("s$it", "Stored row $it", start.plusDays((it % 300).toLong()), 100L + it, null) }
         val began = System.nanoTime()
+        var mark = began
+        fun lap(): Long = ((System.nanoTime() - mark) / 1_000_000).also { mark = System.nanoTime() }
         val table = CsvStatementParser.readTable(csv.toByteArray()).getOrThrow()
+        val tRead = lap()
         val detected = CsvHeaders.detect(table, DateOrder.DMY)
         val mapping = detected.copy(dateOrder = detected.dateOrder ?: DateOrder.DMY).toMapping()!!
+        val tDetect = lap()
         val parsed = CsvStatementParser.parse(table, mapping, "big.csv", CurrencyCatalog.get("MYR"), '.', LocalDate.of(2026, 12, 9))
+        val tParse = lap()
         val plan = ImportPlanner.plan(parsed, stored)
+        val tPlan = lap()
         val millis = (System.nanoTime() - began) / 1_000_000
-        Log.i("ImportTiming", "500 rows parsed and planned in $millis ms")
+        Log.i("ImportTiming", "500 rows in $millis ms (read $tRead, detect $tDetect, parse $tParse, plan $tPlan)")
         assertEquals(500, plan.rows.size)
         assertTrue("took $millis ms", millis < 5_000)
     }

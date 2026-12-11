@@ -186,7 +186,6 @@ fun TransactionRow(
                 )
             }
         },
-        headlineContent = { Text(tx.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -204,7 +203,7 @@ fun TransactionRow(
             }
         },
         trailingContent = { MoneyText(tx.amountMinor, tx.type) },
-    )
+    ) { Text(tx.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Material 3 confirmation dialog used for delete, currency change, and discards (UI.md §1). */

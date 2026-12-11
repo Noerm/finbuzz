@@ -23,9 +23,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.YearMonth
 
 @RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi") // a phone-size screen, like the Pixel AVDs
 class HomeScreenTest {
     @get:Rule val compose = createComposeRule()
     private val dec = YearMonth.of(2026, 12)
