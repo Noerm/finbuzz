@@ -1,2 +1,40 @@
 # finbuzz
-financial tracker app with notification capture mode.
+
+Finance Tracker: an offline Android app for tracking income and expenses, with a notification capture mode.
+
+**Status: Phase 1 complete (2026-12-11).** Every task in `.kiro/specs/finance-tracker/tasks.md` is done.
+
+## Phase 1 features
+
+- **Ledger:** add, edit, and delete income and expenses, grouped by month, with a running balance, categories, and a currency setting. Amounts are stored as whole minor units.
+- **Works offline:** the app has no internet permission, and all data stays on the phone.
+- **Statement import:** CSV and PDF files, from any bank, savings account or credit card.
+  - PDF tables are rebuilt from where each word sits on the page, so no bank-specific code is needed. Maybank savings and card statements keep their own readers.
+  - Password-protected PDFs ask for the password and never store it.
+  - English and Malay column names. Money in or out comes from separate columns, signs, DR/CR markers, or the running balance.
+  - When the app can't tell which column is which, Match columns asks, and remembers the answer for that bank's next statement.
+  - The Preview checks the rows against the statement's printed totals, flags possible duplicates, and writes nothing until you confirm.
+- **Notification capture:** reads Maybank payment notifications and adds them to a review list. Anything unclear waits for you; nothing is guessed.
+
+## Known limits in Phase 1
+
+- Only statements from made-up banks and Maybank samples have been tested. Statements from other banks may need Match columns or a fix.
+- Notification capture was built separately and is checked by tests only, not against many real notifications.
+- Own-account transfers are titled "Own account ending …". Matching a transfer's REF number to avoid double entries is not built.
+- The release APK is signed with the debug key. It is for your own phone, not for sharing or the Play Store.
+- A few tests fail occasionally and pass on rerun. The 500-row PDF timing test can miss its 5-second limit on a busy emulator.
+
+## Build
+
+Kotlin, Jetpack Compose, Room. Android 8.0 (API 26) or newer.
+
+```
+export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+./gradlew :app:testDebugUnitTest :app:lintDebug verifyManifestPermissions :app:assembleRelease
+```
+
+The APK is written to `app/build/outputs/apk/release/app-release.apk`. Instrumented tests (`:app:connectedDebugAndroidTest`) should run on an emulator, not on a phone you use, because one test deletes the app's database.
+
+## Specification
+
+Requirements, design, and tasks are in `.kiro/specs/finance-tracker/`. The product and screen rules are in `PRD.md` and `UI.md`.
