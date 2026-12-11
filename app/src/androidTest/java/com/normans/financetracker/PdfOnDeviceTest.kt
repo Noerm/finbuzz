@@ -2,14 +2,14 @@ package com.normans.financetracker
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.core.time.SystemTimeSource
-import com.normans.financetracker.data.SettingsRepository
-import com.normans.financetracker.data.db.AppDatabase
-import com.normans.financetracker.data.db.SeedDefaults
 import com.normans.financetracker.domain.TxType
-import com.normans.financetracker.domain.WeekStart
+import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.StatementFile
 import com.normans.financetracker.statement.pdf.AndroidPdfOpener
+import com.normans.financetracker.statement.pdf.PdfParseContext
+import com.normans.financetracker.statement.pdf.PdfStatementParser
 import com.normans.financetracker.statement.pdf.PdfTextExtractor
 import com.normans.financetracker.ui.statement.PdfOpenResult
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -25,7 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 
 /** PDF text extraction and the password path on a real Android runtime (invented data only). */
 @RunWith(AndroidJUnit4::class)
@@ -82,18 +81,19 @@ class PdfOnDeviceTest {
     }
 
     @Test fun protectedStatementOpensWithTheRightPasswordOnly() = runBlocking {
-        val db = AppDatabase.build(context, SeedDefaults("MYR", false, WeekStart.MONDAY), name = null)
-        val opener = AndroidPdfOpener(context, SettingsRepository(db), SystemTimeSource) { Locale.UK }
+        val opener = AndroidPdfOpener(context)
         val file = StatementFile("statement_mar.pdf", "application/pdf", pdf("pw-1234"))
 
         assertEquals(PdfOpenResult.PasswordNeeded, opener.open(file, null))
         assertEquals(PdfOpenResult.PasswordNeeded, opener.open(file, "wrong"))
-        val parsed = opener.open(file, "pw-1234") as PdfOpenResult.Parsed
-        val rows = parsed.statement.rows
+        val opened = opener.open(file, "pw-1234") as PdfOpenResult.Opened
+        val ctx = PdfParseContext("statement_mar.pdf", CurrencyCatalog.get("MYR"), SystemTimeSource.today(), DateOrder.DMY)
+        val parsed = PdfStatementParser.parse(opened.document.pages, ctx)
+        val rows = parsed.rows
         assertEquals(listOf("KEDAI MAKAN SERI", "SITI BINTI OMAR · Payback", "SALE DEBIT · KUANTAN"), rows.map { it.description })
         assertEquals(listOf(TxType.EXPENSE, TxType.INCOME, TxType.EXPENSE), rows.map { it.type })
         assertEquals(listOf(1_840L, 25_000L, 720L), rows.map { it.amountMinor })
-        assertTrue(parsed.statement.unreadable == 0)
-        db.close()
+        assertTrue(parsed.unreadable == 0)
+        assertTrue("positioned words are extracted on the device", opened.document.words.flatten().isNotEmpty())
     }
 }

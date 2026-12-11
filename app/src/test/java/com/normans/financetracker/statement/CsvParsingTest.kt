@@ -2,12 +2,8 @@ package com.normans.financetracker.statement
 
 import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.domain.TxType
-import com.normans.financetracker.statement.csv.AmountColumns
-import com.normans.financetracker.statement.csv.ColumnMapping
-import com.normans.financetracker.statement.csv.CsvHeaders
 import com.normans.financetracker.statement.csv.CsvReader
 import com.normans.financetracker.statement.csv.CsvStatementParser
-import com.normans.financetracker.statement.csv.CsvTable
 import com.normans.financetracker.statement.csv.StatementFailure
 import com.normans.financetracker.statement.csv.TextDecoding
 import org.junit.Assert.assertEquals
@@ -22,14 +18,14 @@ class CsvParsingTest {
     private val myr = CurrencyCatalog.get("MYR")
     private val today = LocalDate.of(2026, 12, 9)
 
-    private fun table(text: String): CsvTable = CsvStatementParser.readTable(text.toByteArray()).getOrThrow()
+    private fun table(text: String): StatementTable = CsvStatementParser.readTable(text.toByteArray()).getOrThrow()
 
     private fun parse(text: String, currency: String = "MYR"): ParsedStatement {
         val t = table(text)
         // When every day is 12 or less the order is ambiguous; confirm DD/MM as the person would.
-        val detected = CsvHeaders.detect(t, DateOrder.DMY)
+        val detected = StatementHeaders.detect(t, DateOrder.DMY)
         val mapping = detected.copy(dateOrder = detected.dateOrder ?: DateOrder.DMY).toMapping() ?: error("mapping not clear")
-        return CsvStatementParser.parse(t, mapping, "test.csv", CurrencyCatalog.get(currency), '.', today)
+        return TableParser.parse(t, mapping, "test.csv", CurrencyCatalog.get(currency), '.', today)
     }
 
     // --- Reader ---
@@ -132,21 +128,21 @@ class CsvParsingTest {
     @Test fun decimalCommaColumnsParseExactly() {
         val t = table("Datum;Beschreibung;Betrag\n03.11.2026;Kaffee;-12,50\n04.11.2026;Lohn;3.000,00\n")
         val mapping = ColumnMapping(0, 1, AmountColumns.Signed(2), DateOrder.DMY)
-        val s = CsvStatementParser.parse(t, mapping, "de.csv", CurrencyCatalog.get("EUR"), ',', today)
+        val s = TableParser.parse(t, mapping, "de.csv", CurrencyCatalog.get("EUR"), ',', today)
         assertEquals(listOf(1_250L, 300_000L), s.rows.map { it.amountMinor })
         assertEquals(listOf(TxType.EXPENSE, TxType.INCOME), s.rows.map { it.type })
     }
 
     @Test fun emptyDescriptionGetsAPlaceholderTitle() {
         val s = parse("Date,Description,Amount\n03/11/2026,,-4.50\n")
-        assertEquals(CsvStatementParser.NO_DESCRIPTION, s.rows.single().description)
+        assertEquals(TableParser.NO_DESCRIPTION, s.rows.single().description)
     }
 
     // --- Detection ---
 
     @Test fun recognisedHeadersGiveAClearMapping() {
         val t = table("Transaction Date,Value Date,Description,Reference,Debit,Credit,Balance\n03/11/2026,03/11/2026,A,R1,1.00,,9\n15/11/2026,15/11/2026,B,R2,,2.00,11\n")
-        val m = CsvHeaders.detect(t, DateOrder.DMY).toMapping()!!
+        val m = StatementHeaders.detect(t, DateOrder.DMY).toMapping()!!
         assertEquals(0, m.date)
         assertEquals(2, m.description)
         assertEquals(AmountColumns.Split(4, 5), m.amounts)
@@ -154,7 +150,7 @@ class CsvParsingTest {
 
     @Test fun unknownHeadersAreNotMapped() {
         val t = table("Txn Dt,Particulars,Out,In\n03/11,GRAB*FOOD,12.50,\n05/11,SALARY NOV,,3000\n")
-        val d = CsvHeaders.detect(t, DateOrder.DMY)
+        val d = StatementHeaders.detect(t, DateOrder.DMY)
         assertNull(d.toMapping())
         assertEquals(1, d.description)
         assertNull(d.date)
@@ -162,16 +158,16 @@ class CsvParsingTest {
 
     @Test fun ambiguousDayMonthOrderNeedsConfirmationAndSuggestsTheLocaleOrder() {
         val t = table("Date,Description,Amount\n03/11/2026,A,-1.00\n05/11/2026,B,-2.00\n")
-        val d = CsvHeaders.detect(t, DateOrder.DMY)
+        val d = StatementHeaders.detect(t, DateOrder.DMY)
         assertNull(d.dateOrder)
         assertEquals(DateOrder.DMY, d.suggestedOrder)
-        assertEquals(DateOrder.MDY, CsvHeaders.detect(t, DateOrder.MDY).suggestedOrder)
+        assertEquals(DateOrder.MDY, StatementHeaders.detect(t, DateOrder.MDY).suggestedOrder)
         assertNull(d.toMapping())
     }
 
     @Test fun dayAboveTwelveSettlesTheOrder() {
         val t = table("Date,Description,Amount\n03/11/2026,A,-1.00\n25/11/2026,B,-2.00\n")
-        assertEquals(DateOrder.DMY, CsvHeaders.detect(t, DateOrder.MDY).dateOrder)
+        assertEquals(DateOrder.DMY, StatementHeaders.detect(t, DateOrder.MDY).dateOrder)
     }
 
     @Test fun localeOrderComesFromTheShortDatePattern() {
@@ -204,10 +200,13 @@ class CsvParsingTest {
     @Test fun amountGrammar() {
         fun p(s: String) = AmountParsing.parse(s, '.')
         assertEquals(AmountCell(BigDecimal("1240.50"), false, null), p("1,240.50"))
-        assertEquals(AmountCell(BigDecimal("12.50"), true, null), p("12.50-"))
-        assertEquals(AmountCell(BigDecimal("12.50"), true, null), p("\u221212.50"))
-        assertEquals(AmountCell(BigDecimal("12.50"), false, null), p("12.50 CR"))
-        assertEquals(AmountCell(BigDecimal("12.50"), true, "MYR"), p("MYR -12.50"))
+        assertEquals(AmountCell(BigDecimal("12.50"), true, null, Marker.MINUS), p("12.50-"))
+        assertEquals(AmountCell(BigDecimal("12.50"), true, null, Marker.MINUS), p("\u221212.50"))
+        assertEquals(AmountCell(BigDecimal("12.50"), false, null, Marker.CR), p("12.50 CR"))
+        assertEquals(AmountCell(BigDecimal("12.50"), true, "MYR", Marker.MINUS), p("MYR -12.50"))
+        assertEquals(Marker.PARENS, p("(4.00)")?.marker)
+        assertEquals(Marker.DR, p("7.00 DR")?.marker)
+        assertEquals(Marker.PLUS, p("+1.00")?.marker)
         assertNull(p("abc"))
         assertNull(p(""))
     }

@@ -9,6 +9,8 @@ import com.normans.financetracker.data.ImportRepository
 import com.normans.financetracker.data.ImportResult
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.domain.TxType
+import com.normans.financetracker.statement.AmountColumns
+import com.normans.financetracker.statement.ColumnMapping
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.FileKind
 import com.normans.financetracker.statement.FileKinds
@@ -17,12 +19,14 @@ import com.normans.financetracker.statement.ImportPlanner
 import com.normans.financetracker.statement.ParsedStatement
 import com.normans.financetracker.statement.StatementError
 import com.normans.financetracker.statement.StatementFile
-import com.normans.financetracker.statement.csv.AmountColumns
-import com.normans.financetracker.statement.csv.ColumnMapping
-import com.normans.financetracker.statement.csv.CsvHeaders
+import com.normans.financetracker.statement.StatementHeaders
+import com.normans.financetracker.statement.StatementTable
+import com.normans.financetracker.statement.TableParser
 import com.normans.financetracker.statement.csv.CsvStatementParser
-import com.normans.financetracker.statement.csv.CsvTable
 import com.normans.financetracker.statement.csv.StatementFailure
+import com.normans.financetracker.statement.pdf.PdfDocumentText
+import com.normans.financetracker.statement.pdf.PdfParseContext
+import com.normans.financetracker.statement.pdf.PdfStatementParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -92,7 +96,7 @@ fun interface PdfStatementOpener {
 }
 
 sealed interface PdfOpenResult {
-    data class Parsed(val statement: ParsedStatement) : PdfOpenResult
+    data class Opened(val document: PdfDocumentText) : PdfOpenResult
     data object PasswordNeeded : PdfOpenResult
     data class Failed(val error: StatementError) : PdfOpenResult
 }
@@ -116,7 +120,7 @@ class ImportViewModel(
     val events: Flow<ImportEvent> = _events.receiveAsFlow()
 
     private var file: StatementFile? = null
-    private var table: CsvTable? = null
+    private var table: StatementTable? = null
     private var work: Job? = null
 
     init {
@@ -145,7 +149,7 @@ class ImportViewModel(
             return
         }
         table = t
-        val detected = CsvHeaders.detect(t, DateOrder.forLocale(locale))
+        val detected = StatementHeaders.detect(t, DateOrder.forLocale(locale))
         val mapping = detected.toMapping()
         if (mapping != null) {
             val parsed = parseCsv(t, mapping, f.name)
@@ -178,10 +182,10 @@ class ImportViewModel(
             return
         }
         when (val r = opener.open(f, password)) {
-            is PdfOpenResult.Parsed -> if (r.statement.rows.isEmpty()) {
-                _state.value = ImportUiState.Failed(emptyError(r.statement))
-            } else {
-                showPreview(r.statement)
+            is PdfOpenResult.Opened -> {
+                val ctx = PdfParseContext(f.name, settings.settings().first().currency, time.today(), DateOrder.forLocale(locale))
+                val parsed = withContext(Dispatchers.Default) { PdfStatementParser.parse(r.document.pages, ctx) }
+                if (parsed.rows.isEmpty()) _state.value = ImportUiState.Failed(emptyError(parsed)) else showPreview(parsed)
             }
             PdfOpenResult.PasswordNeeded -> _state.value = ImportUiState.NeedsPassword(f.name, wrong = password != null)
             is PdfOpenResult.Failed -> _state.value = ImportUiState.Failed(r.error)
@@ -203,11 +207,11 @@ class ImportViewModel(
     private fun emptyError(parsed: ParsedStatement): StatementError =
         if (parsed.unreadable > 0) StatementError.NothingReadable(parsed.dataLines) else StatementError.NoTransactions
 
-    private suspend fun parseCsv(t: CsvTable, mapping: ColumnMapping, name: String): ParsedStatement {
+    private suspend fun parseCsv(t: StatementTable, mapping: ColumnMapping, name: String): ParsedStatement {
         val currency = settings.settings().first().currency
         val decimal = DecimalFormatSymbols.getInstance(locale).decimalSeparator
         return withContext(Dispatchers.Default) {
-            CsvStatementParser.parse(t, mapping, name, currency, decimal, time.today())
+            TableParser.parse(t, mapping, name, currency, decimal, time.today())
         }
     }
 

@@ -8,14 +8,14 @@ import com.normans.financetracker.data.ImportRepository
 import com.normans.financetracker.data.LedgerRepository
 import com.normans.financetracker.data.ReviewRepository
 import com.normans.financetracker.data.SettingsRepository
+import com.normans.financetracker.data.db.AppDatabase
+import com.normans.financetracker.data.db.SeedDefaults
 import com.normans.financetracker.notification.CaptureProcessor
 import com.normans.financetracker.notification.NotificationAccess
 import com.normans.financetracker.notification.SystemNotificationAccess
+import com.normans.financetracker.statement.pdf.AndroidPdfOpener
 import com.normans.financetracker.ui.capture.InstalledApps
 import com.normans.financetracker.ui.capture.LauncherApps
-import com.normans.financetracker.data.db.AppDatabase
-import com.normans.financetracker.data.db.SeedDefaults
-import com.normans.financetracker.statement.pdf.AndroidPdfOpener
 import com.normans.financetracker.ui.statement.PdfStatementOpener
 import java.util.Locale
 
@@ -42,5 +42,5 @@ class AppContainer(
     var notificationAccess: NotificationAccess = SystemNotificationAccess(context.applicationContext)
 
     /** Reads text-layer PDF statements on the device, asking for a password when needed (slice 5). */
-    val pdfOpener: PdfStatementOpener = AndroidPdfOpener(context.applicationContext, settings, time)
+    val pdfOpener: PdfStatementOpener = AndroidPdfOpener(context.applicationContext)
 }

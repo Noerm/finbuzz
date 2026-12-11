@@ -2,9 +2,6 @@ package com.normans.financetracker.statement.pdf
 
 import android.content.Context
 import com.normans.financetracker.core.log.AppLog
-import com.normans.financetracker.core.time.TimeSource
-import com.normans.financetracker.data.SettingsRepository
-import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.StatementError
 import com.normans.financetracker.statement.StatementFile
 import com.normans.financetracker.ui.statement.PdfOpenResult
@@ -13,19 +10,49 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 sealed interface PdfExtraction {
-    data class Pages(val pages: List<String>) : PdfExtraction
+    /** Each page's plain text, and the same pages as positioned words (task 6.1). */
+    data class Pages(val pages: List<String>, val words: List<List<PdfWord>> = emptyList()) : PdfExtraction {
+        val document: PdfDocumentText get() = PdfDocumentText(pages, words)
+    }
     data object PasswordNeeded : PdfExtraction
     data object NoTextLayer : PdfExtraction
     data object CannotOpen : PdfExtraction
+}
+
+/**
+ * Writes the same text as [PDFTextStripper] and also records where each word sits (design.md,
+ * "Word positions"). PDFBox calls [writeString] once per word, between word separators.
+ */
+private class PositionStripper : PDFTextStripper() {
+    val words = mutableListOf<PdfWord>()
+
+    init {
+        sortByPosition = true
+    }
+
+    override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+        if (!text.isNullOrBlank() && !textPositions.isNullOrEmpty()) {
+            val first = textPositions.first()
+            val last = textPositions.last()
+            words += PdfWord(
+                text = text,
+                x0 = first.xDirAdj,
+                x1 = last.xDirAdj + last.widthDirAdj,
+                y = first.yDirAdj,
+                height = textPositions.maxOf { it.heightDir },
+                page = currentPageNo,
+            )
+        }
+        super.writeString(text, textPositions)
+    }
 }
 
 /** Text extraction on the device with PDFBox. The document stays in memory; nothing is written. */
@@ -59,15 +86,17 @@ object PdfTextExtractor {
         }
         return document.use { doc ->
             try {
-                val stripper = PDFTextStripper().apply { sortByPosition = true }
+                val stripper = PositionStripper()
+                val words = mutableListOf<List<PdfWord>>()
                 val pages = (1..doc.numberOfPages).map { page ->
                     coroutineContext.ensureActive() // Cancel on "Reading…" stops between pages.
                     stripper.startPage = page
                     stripper.endPage = page
-                    stripper.getText(doc)
+                    stripper.words.clear()
+                    stripper.getText(doc).also { words += stripper.words.toList() }
                 }
                 val textChars = pages.sumOf { p -> p.count { !it.isWhitespace() } }
-                if (textChars < MIN_TEXT_CHARS) PdfExtraction.NoTextLayer else PdfExtraction.Pages(pages)
+                if (textChars < MIN_TEXT_CHARS) PdfExtraction.NoTextLayer else PdfExtraction.Pages(pages, words)
             } catch (e: IOException) {
                 AppLog.warn("pdf_text_failed", e)
                 PdfExtraction.CannotOpen
@@ -76,24 +105,11 @@ object PdfTextExtractor {
     }
 }
 
-/** Plugs PDF statements into the import flow (slice 5). */
-class AndroidPdfOpener(
-    private val context: Context,
-    private val settings: SettingsRepository,
-    private val time: TimeSource,
-    private val locale: () -> Locale = Locale::getDefault,
-) : PdfStatementOpener {
+/** Opens PDF statements for the import flow, which then picks the reader (Requirement 65). */
+class AndroidPdfOpener(private val context: Context) : PdfStatementOpener {
     override suspend fun open(file: StatementFile, password: String?): PdfOpenResult = withContext(Dispatchers.Default) {
         when (val x = PdfTextExtractor.extract(context, file.bytes, password)) {
-            is PdfExtraction.Pages -> {
-                val ctx = PdfParseContext(
-                    fileName = file.name,
-                    currency = settings.settings().first().currency,
-                    today = time.today(),
-                    dateOrder = DateOrder.forLocale(locale()),
-                )
-                PdfOpenResult.Parsed(PdfStatementParser.parse(x.pages, ctx))
-            }
+            is PdfExtraction.Pages -> PdfOpenResult.Opened(x.document)
             PdfExtraction.PasswordNeeded -> PdfOpenResult.PasswordNeeded
             PdfExtraction.NoTextLayer -> PdfOpenResult.Failed(StatementError.NoTextLayer)
             PdfExtraction.CannotOpen -> PdfOpenResult.Failed(StatementError.CannotOpen)

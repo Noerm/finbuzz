@@ -8,7 +8,8 @@ import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.ImportPlan
 import com.normans.financetracker.statement.ImportPlanner
 import com.normans.financetracker.statement.ParsedStatement
-import com.normans.financetracker.statement.csv.CsvHeaders
+import com.normans.financetracker.statement.StatementHeaders
+import com.normans.financetracker.statement.TableParser
 import com.normans.financetracker.statement.csv.CsvStatementParser
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -38,9 +39,9 @@ class ImportRepositoryTest {
 
     private fun parsed(text: String = csv): ParsedStatement {
         val table = CsvStatementParser.readTable(text.toByteArray()).getOrThrow()
-        val detected = CsvHeaders.detect(table, DateOrder.DMY)
+        val detected = StatementHeaders.detect(table, DateOrder.DMY)
         val mapping = detected.copy(dateOrder = detected.dateOrder ?: DateOrder.DMY).toMapping()!!
-        return CsvStatementParser.parse(table, mapping, "maybank_nov.csv", CurrencyCatalog.get("MYR"), '.', t.time.today())
+        return TableParser.parse(table, mapping, "maybank_nov.csv", CurrencyCatalog.get("MYR"), '.', t.time.today())
     }
 
     private suspend fun plan(p: ParsedStatement = parsed()): ImportPlan =

@@ -6,9 +6,10 @@ import com.normans.financetracker.statement.AmountParsing
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.DateParsing
 import com.normans.financetracker.statement.ParsedRow
-import com.normans.financetracker.statement.PartialDate
 import com.normans.financetracker.statement.ParsedStatement
+import com.normans.financetracker.statement.PartialDate
 import com.normans.financetracker.statement.StatementKind
+import com.normans.financetracker.statement.TableParser
 import com.normans.financetracker.statement.csv.CsvStatementParser
 import java.math.BigDecimal
 import java.time.DateTimeException
@@ -266,7 +267,7 @@ object MaybankCardLayout : PdfLayout {
     fun title(description: String): String {
         val words = description.split(' ')
         val title = if (words.size > 1 && words.last() in COUNTRY_CODES) words.dropLast(1).joinToString(" ") else description
-        return title.ifEmpty { CsvStatementParser.NO_DESCRIPTION }
+        return title.ifEmpty { TableParser.NO_DESCRIPTION }
     }
 
     data class Totals(val previous: Long?, val totalCredit: Long?, val totalDebit: Long?, val subTotal: Long?)
@@ -359,7 +360,7 @@ object GenericLineLayout : PdfLayout {
             }
             // Statements with a posting date and a transaction date: the second date is not part of the title.
             val title = collapse(rest.substring(0, amountToken.range.first)).replace(secondDate, "")
-                .ifEmpty { CsvStatementParser.NO_DESCRIPTION }
+                .ifEmpty { TableParser.NO_DESCRIPTION }
             rows += ParsedRow(date, type, minor, title)
         }
         return ParsedStatement(StatementKind.PDF, ctx.fileName, rows, unreadable, dataLines)

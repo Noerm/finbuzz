@@ -136,8 +136,18 @@ object DateParsing {
     }
 }
 
-/** A parsed amount cell: magnitude, sign, and any currency marker. */
-data class AmountCell(val magnitude: BigDecimal, val negative: Boolean, val currency: String?)
+/** How an amount showed its direction, if it did (Requirement 61). */
+enum class Marker(val moneyOut: Boolean?) {
+    NONE(null),
+    MINUS(true),
+    PARENS(true),
+    DR(true),
+    PLUS(false),
+    CR(false),
+}
+
+/** A parsed amount cell: magnitude, sign, any currency marker, and the direction marker it carried. */
+data class AmountCell(val magnitude: BigDecimal, val negative: Boolean, val currency: String?, val marker: Marker = Marker.NONE)
 
 object AmountParsing {
     private val symbols = listOf("S$", "RM", "US$", "A$", "C$", "HK$", "NZ$", "€", "£", "¥", "$", "₹", "฿", "₱", "₩", "Rp")
@@ -149,13 +159,16 @@ object AmountParsing {
         if (s.isEmpty()) return null
         var negative = false
         var currency: String? = null
+        var marker = Marker.NONE
 
         markers.find(s)?.let { m ->
             negative = m.groupValues[1].equals("DR", ignoreCase = true)
+            marker = if (negative) Marker.DR else Marker.CR
             s = s.substring(0, m.range.first).trim()
         }
         if (s.startsWith("(") && s.endsWith(")")) {
             negative = true
+            marker = Marker.PARENS
             s = s.substring(1, s.length - 1).trim()
         }
         // Currency code or symbol before or after the number.
@@ -182,10 +195,10 @@ object AmountParsing {
             }
         }
         when {
-            s.startsWith("-") -> { negative = true; s = s.substring(1).trim() }
-            s.startsWith("+") -> s = s.substring(1).trim()
-            s.endsWith("-") -> { negative = true; s = s.dropLast(1).trim() }
-            s.endsWith("+") -> s = s.dropLast(1).trim()
+            s.startsWith("-") -> { negative = true; marker = Marker.MINUS; s = s.substring(1).trim() }
+            s.startsWith("+") -> { marker = Marker.PLUS; s = s.substring(1).trim() }
+            s.endsWith("-") -> { negative = true; marker = Marker.MINUS; s = s.dropLast(1).trim() }
+            s.endsWith("+") -> { marker = Marker.PLUS; s = s.dropLast(1).trim() }
         }
         if (s.isEmpty() || !s.any { it.isDigit() }) return null
         if (!s.all { it.isDigit() || it == '.' || it == ',' || it == ' ' || it == '\u00A0' || it == '\u202F' || it == '\'' }) return null
@@ -195,7 +208,7 @@ object AmountParsing {
         if (decimal == ',') s = s.replace(',', '.')
         if (s.count { it == '.' } > 1) return null
         val value = s.toBigDecimalOrNull() ?: return null
-        return AmountCell(value, negative, currency)
+        return AmountCell(value, negative, currency, marker)
     }
 
     /** True when [raw] has visible content (used to tell an empty cell from an unreadable one). */

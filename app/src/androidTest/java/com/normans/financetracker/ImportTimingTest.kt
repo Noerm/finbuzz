@@ -6,7 +6,8 @@ import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.data.db.StoredEntryRow
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.ImportPlanner
-import com.normans.financetracker.statement.csv.CsvHeaders
+import com.normans.financetracker.statement.StatementHeaders
+import com.normans.financetracker.statement.TableParser
 import com.normans.financetracker.statement.csv.CsvStatementParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,10 +33,10 @@ class ImportTimingTest {
         fun lap(): Long = ((System.nanoTime() - mark) / 1_000_000).also { mark = System.nanoTime() }
         val table = CsvStatementParser.readTable(csv.toByteArray()).getOrThrow()
         val tRead = lap()
-        val detected = CsvHeaders.detect(table, DateOrder.DMY)
+        val detected = StatementHeaders.detect(table, DateOrder.DMY)
         val mapping = detected.copy(dateOrder = detected.dateOrder ?: DateOrder.DMY).toMapping()!!
         val tDetect = lap()
-        val parsed = CsvStatementParser.parse(table, mapping, "big.csv", CurrencyCatalog.get("MYR"), '.', LocalDate.of(2026, 12, 9))
+        val parsed = TableParser.parse(table, mapping, "big.csv", CurrencyCatalog.get("MYR"), '.', LocalDate.of(2026, 12, 9))
         val tParse = lap()
         val plan = ImportPlanner.plan(parsed, stored)
         val tPlan = lap()

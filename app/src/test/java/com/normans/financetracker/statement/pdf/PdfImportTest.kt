@@ -53,7 +53,7 @@ class PdfImportTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val t = TestDb()
     private val settings = SettingsRepository(t.db)
-    private val opener = AndroidPdfOpener(context, settings, t.time) { Locale.UK }
+    private val opener = AndroidPdfOpener(context)
 
     @After fun close() = t.close()
 

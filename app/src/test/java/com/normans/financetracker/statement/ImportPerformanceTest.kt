@@ -2,7 +2,6 @@ package com.normans.financetracker.statement
 
 import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.data.db.StoredEntryRow
-import com.normans.financetracker.statement.csv.CsvHeaders
 import com.normans.financetracker.statement.csv.CsvStatementParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,8 +25,8 @@ class ImportPerformanceTest {
         }
         val began = System.nanoTime()
         val table = CsvStatementParser.readTable(csv.toByteArray()).getOrThrow()
-        val mapping = CsvHeaders.detect(table, DateOrder.DMY).toMapping()!!
-        val parsed = CsvStatementParser.parse(table, mapping, "big.csv", CurrencyCatalog.get("MYR"), '.', LocalDate.of(2026, 12, 9))
+        val mapping = StatementHeaders.detect(table, DateOrder.DMY).toMapping()!!
+        val parsed = TableParser.parse(table, mapping, "big.csv", CurrencyCatalog.get("MYR"), '.', LocalDate.of(2026, 12, 9))
         val plan = ImportPlanner.plan(parsed, stored)
         val millis = (System.nanoTime() - began) / 1_000_000
         assertEquals(500, plan.rows.size)
