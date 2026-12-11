@@ -1,6 +1,5 @@
 package com.normans.financetracker.ui.navigation
 
-import androidx.core.net.toUri
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,11 +16,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -39,8 +40,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.normans.financetracker.AppContainer
 import com.normans.financetracker.R
-import androidx.compose.runtime.rememberCoroutineScope
+import com.normans.financetracker.statement.FileKinds
+import com.normans.financetracker.statement.StatementReader
 import com.normans.financetracker.ui.MainViewModel
+import com.normans.financetracker.ui.UserMessage
 import com.normans.financetracker.ui.capture.CaptureSection
 import com.normans.financetracker.ui.capture.CaptureSettingsViewModel
 import com.normans.financetracker.ui.capture.NeedsReviewScreen
@@ -49,28 +52,25 @@ import com.normans.financetracker.ui.capture.PaymentAppsViewModel
 import com.normans.financetracker.ui.capture.ReviewBanner
 import com.normans.financetracker.ui.capture.ReviewViewModel
 import com.normans.financetracker.ui.components.LocalFormatting
-import com.normans.financetracker.ui.form.SaveFromNotificationScreen
-import kotlinx.coroutines.launch
-import com.normans.financetracker.ui.UserMessage
 import com.normans.financetracker.ui.detail.DetailScreen
 import com.normans.financetracker.ui.detail.DetailViewModel
 import com.normans.financetracker.ui.form.AddScreen
 import com.normans.financetracker.ui.form.EditScreen
+import com.normans.financetracker.ui.form.SaveFromNotificationScreen
 import com.normans.financetracker.ui.form.TransactionFormViewModel
 import com.normans.financetracker.ui.home.HomeScreen
 import com.normans.financetracker.ui.home.HomeViewModel
-import com.normans.financetracker.statement.FileKinds
-import com.normans.financetracker.statement.StatementReader
-import com.normans.financetracker.ui.statement.ImportCard
-import com.normans.financetracker.ui.statement.ImportResultSheet
-import com.normans.financetracker.ui.statement.ImportScreen
-import com.normans.financetracker.ui.statement.ImportViewModel
 import com.normans.financetracker.ui.settings.CategoriesScreen
 import com.normans.financetracker.ui.settings.CategoriesViewModel
 import com.normans.financetracker.ui.settings.CurrencyPickerScreen
 import com.normans.financetracker.ui.settings.CurrencyPickerViewModel
 import com.normans.financetracker.ui.settings.SettingsScreen
 import com.normans.financetracker.ui.settings.SettingsViewModel
+import com.normans.financetracker.ui.statement.ImportCard
+import com.normans.financetracker.ui.statement.ImportResultSheet
+import com.normans.financetracker.ui.statement.ImportScreen
+import com.normans.financetracker.ui.statement.ImportViewModel
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 
 private val enabledTabs: List<Tab> = Tab.entries
@@ -222,6 +222,7 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                                 time = container.time,
                                 locale = locale,
                                 pdf = container.pdfOpener,
+                                layouts = container.layouts,
                             )
                         }
                     },

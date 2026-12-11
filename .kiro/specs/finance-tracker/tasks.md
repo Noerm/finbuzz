@@ -210,35 +210,35 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - _Requirements: 14, 15, 28, 29, 51.2, 52, 58_
 
 - [ ] 6. Slice 6: Dynamic statement import (any bank, added 2026-12-11)
-  - [ ] 6.1 Word positions in PDF extraction
+  - [x] 6.1 Word positions in PDF extraction
     - Record each word's text, x range, baseline, height, and page with a `PDFTextStripper` subclass, and group words into lines. Plain page text stays byte-identical, so the Maybank readers are unaffected.
     - Tests: words from a generated PDF with columns at known x positions land in the right lines and order; the Maybank fixture tests still pass.
     - _Requirements: 60.3, 65.1_
-  - [ ] 6.2 Shared table and column names
+  - [x] 6.2 Shared table and column names
     - Rename `CsvTable` to `StatementTable`, and move the column names into one vocabulary for CSV and PDF with the English and Malay names in design.md. "Jumlah" alone is not an amount name.
     - Tests: every existing CSV test passes; Malay headings are recognised; a bilingual "English / Malay" heading matches on either half.
     - _Requirements: 60.1, 60.2, 61.8_
-  - [ ] 6.3 Table reader
+  - [x] 6.3 Table reader
     - Heading on one or two lines, column bands, row starts, continuation lines across pages, repeated headings, the table end, unreadable dated lines, transaction date over posting date, and the year from the statement date.
     - Tests on the synthetic positioned PDFs in design.md ("Testing"): rows, dates, descriptions joined across lines and pages, and unreadable counts; a PDF with no heading falls back to the line reader.
     - _Requirements: 60.1, 60.2, 60.3, 60.4, 60.5, 60.6, 60.7, 60.8_
-  - [ ] 6.4 Direction rules
+  - [x] 6.4 Direction rules
     - Markers on `AmountCell`; the `Balance` and `ChargesUnlessCredit` amount layouts; detection in the order in design.md. CSV keeps PRD §8.3's signed-column rule.
     - Tests: each rule; the one-kind rule (CR only, so unmarked amounts are charges; minus only, so unmarked amounts are income); both kinds, so unmarked amounts are unreadable; a balance change that doesn't equal the amount is unreadable; nothing settles the direction, so Match columns opens.
     - _Requirements: 61.1, 61.2, 61.3, 61.4, 61.5, 61.6, 61.7, 61.8_
-  - [ ] 6.5 Match columns for PDFs, and Change columns
+  - [x] 6.5 Match columns for PDFs, and Change columns
     - PDF tables open Match columns when the columns or the direction are unclear. Four amount layouts, with a balance dropdown. Change columns on the Preview, with the lost-edits question.
     - Tests: Continue stays disabled until the chosen layout's columns are set; Change columns rebuilds the rows; the question appears only when rows were edited.
     - _Requirements: 62.1, 62.2, 62.3, 62.4, 62.5_
-  - [ ] 6.6 Stored layouts
+  - [x] 6.6 Stored layouts
     - The `statement_layouts` table through `@AutoMigration(from = 2, to = 3)`, with the exported `3.json`. Store on save after Match columns or Change columns, apply on a matching heading, replace on change, and store nothing on discard; for CSV and PDF.
     - Tests: the 2 → 3 migration keeps every existing row; save, reuse without Match columns, replace, and discard; the stored row holds no statement content.
     - _Requirements: 63.1, 63.2, 63.3, 63.4, 63.5, 63.6_
-  - [ ] 6.7 Totals check
+  - [x] 6.7 Totals check
     - `StatementTotals` with English and Malay labels, the comparisons in design.md, and the Preview's confirmation line or warning. The Maybank self-checks use it.
     - Tests: a match; a mismatch, showing the difference; a card statement's balance sign; no totals; saving still allowed on a mismatch.
     - _Requirements: 64.1, 64.2, 64.3, 64.4, 64.5_
-  - [ ] 6.8 Reader order and fallbacks
+  - [x] 6.8 Reader order and fallbacks
     - Bank-specific readers, then a stored layout, the table reader, and Match columns; the line reader when no heading is found. A bank-specific reader with no rows passes the file on.
     - Tests: each path chosen for its fixture; a Maybank-looking file with no rows reaches the table reader; a 500-row positioned PDF reaches the Preview within 5 seconds.
     - _Requirements: 60.8, 65.1, 65.2, 65.3_

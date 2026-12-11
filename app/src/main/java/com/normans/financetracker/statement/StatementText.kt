@@ -4,6 +4,7 @@ import com.normans.financetracker.domain.TxType
 import com.normans.financetracker.statement.pdf.PdfDocumentText
 import com.normans.financetracker.statement.pdf.PdfLine
 import com.normans.financetracker.statement.pdf.PdfLines
+import com.normans.financetracker.statement.pdf.PdfTableRead
 import com.normans.financetracker.statement.pdf.PdfTableReader
 import com.normans.financetracker.statement.pdf.PdfWord
 import java.time.LocalDate
@@ -170,6 +171,15 @@ object StatementTotals {
             else -> cell.negative
         }
         return if (negative) -value else value
+    }
+
+    /** Fills totals the labels didn't give from the table's own total line, under its debit and credit columns. */
+    fun withTable(printed: PrintedTotals, read: PdfTableRead?, decimals: Int): PrintedTotals {
+        if (read == null) return printed
+        return printed.copy(
+            debit = printed.debit ?: read.totalDebit?.let { minor(it, decimals, card = false, balance = false) },
+            credit = printed.credit ?: read.totalCredit?.let { minor(it, decimals, card = false, balance = false) },
+        )
     }
 
     /** Requirement 64: sums of all parsed rows, checked or not, against what the statement prints. */

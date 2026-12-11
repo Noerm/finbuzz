@@ -435,7 +435,7 @@ flowchart LR
 
 ### Table reader
 
-1. **Heading.** The first line, or pair of adjacent lines, whose words include a date name and at least one amount, debit, credit, or balance name. CSV and PDF share one vocabulary:
+1. **Heading.** The first one to three stacked lines whose names include a date name and at least one amount, debit, credit, or balance name, plus up to two more lines under them that only add to the names (a translation, a Chinese line, or "(RM)"). CSV and PDF share one vocabulary:
 
    | Field | English (the CSV list in "Statement import", plus) | Malay |
    |---|---|---|
@@ -446,11 +446,12 @@ flowchart LR
    | Credit | deposit | kredit |
    | Balance | balance, statement balance, running balance | baki, baki penyata |
 
-   A bilingual name such as "Posting Date / Tarikh Pos" is split at "/", and either half may match. "Jumlah" alone means "total" in Malay, so on its own it is not an amount name. Transaction date wins over posting and entry date.
-2. **Columns.** Each heading name defines a column band that runs from halfway to the previous heading name to halfway to the next. A word goes to the band holding its centre; amounts, which banks usually right-align, go by their right edge.
-3. **Rows.** A line with a date in the date band starts a row. A line without one adds its description-band text to the row above, across page breaks too. A line with a date but no amount is unreadable and counted. Lines before the heading are ignored. The table ends at a line that starts with a totals or closing-balance label (see "Totals check" below), or at the page footer; a repeated heading on a later page continues the table.
-4. **Output.** A `StatementTable` (the former `CsvTable`): heading names plus cells per row, with the description's lines joined by " · ". From here, `CsvHeaders.detect`, Match columns, and the table parser treat a PDF table exactly like a CSV file.
-5. **Year.** Dates without a year resolve against the statement date when the text shows one ("Statement Date", "Tarikh Penyata", or a "dd MMM yy" date near it), otherwise the latest full date in the file.
+   A bilingual name such as "Posting Date / Tarikh Pos" is split at "/", and either half may match. Names stacked on two lines join into one when together they are a known name ("Transaction" over "Date" is "Transaction Date"); two known names join with " / ". "Jumlah" alone means "total" in Malay, so on its own it is not an amount name. Transaction date wins over posting and entry date. When a page has more than one heading, such as a summary box with a date and a balance, the heading whose table yields the most rows wins; headings with the same fields in the same order are one table.
+2. **Columns.** A line splits into phrases where the gap between words is wider than about two spaces, and each phrase into its leading dates, its trailing amounts (with a currency code and a CR or DR marker), and the text between. Amounts go to the rightmost amount column whose heading centre lies left of the amount's right edge. That holds whether the heading is aligned left, right, or centred over right-aligned figures, which is where a nearest-band rule fails. Dates and text go to the rightmost column that starts at or before them, or else the nearest. A CR or DR set apart from its amount stays with it; a lone dash is an empty cell.
+3. **Rows.** A date in a date column starts a row when the line has an amount outside the balance column. A line without a date adds its text to the row above when it sits close under it, right of the date column, with no amount; this works across page breaks too. A line with a date but no amount is unreadable and counted. Lines before the heading are ignored. Opening-balance lines ("Balance B/F", "Beginning balance", "Previous statement balance", "Baki awal") are never rows; the first one gives the opening balance, also when printed under the rows by statements that list the newest row first. The table ends at a line that starts with a totals or closing-balance label and has an amount; "Balance C/F" ends only the page. A repeated heading on a later page continues the table, and its total line's figures under the debit and credit columns feed the totals check.
+4. **Output.** A `StatementTable` (the former `CsvTable`): heading names plus cells per row, with the description's lines joined by " · ". From here, `StatementHeaders.detect`, Match columns, and the table parser treat a PDF table exactly like a CSV file (`ColumnImport`).
+5. **Year.** Dates without a year resolve against the statement date when the text shows one ("Statement Date" or "Tarikh Penyata" followed by a full date), otherwise the latest full date in the file.
+6. **Date order.** When a PDF table's dates fit both day-first and month-first (every day is 12 or less), the statement's other numeric dates, such as its statement date, decide; a bank writes its dates one way throughout. CSV files keep asking (Requirement 49).
 
 ### Direction rules
 
@@ -461,30 +462,34 @@ flowchart LR
 ### Match columns and Change columns
 
 - UI.md §5.2's amount choice grows from two options to four: "Separate debit/credit", "One signed column", "Amount and balance columns", and "Charges unless marked CR". The balance option adds a "Balance column" dropdown.
-- The Preview (UI.md §5.3) gains a "Change columns" text button for files read through columns. If rows were edited, it first asks "Change columns? Your edits to these rows will be lost."
+- The Preview (UI.md §5.3) gains a "Change columns" text button for files read through columns. If rows were edited (a type, title, or category changed, or a row checked or unchecked), it first asks "Change columns? Your edits to these rows will be lost.", with Change columns and Cancel.
+- Opened from Change columns, Match columns starts "Choose which column is which. Sample from your file:", and Back returns to the Preview as it was.
 - UI.md itself is unchanged; these additions are recorded here.
 
 ### Stored layouts
 
 - A new Room table, `statement_layouts`, arrives through `@AutoMigration(from = 2, to = 3)`, with the exported `3.json` committed. Columns: `id`, `kind` (`csv` or `pdf`), `signature` (the normalized heading names in order, joined with `|`), `date_column`, `description_column`, `amount_column`, `debit_column`, `credit_column`, `balance_column` (each a heading name, or null), `amount_layout`, `date_order`, `created_at`, and `last_used_at`. It is unique on (`kind`, `signature`).
-- Columns are stored by heading name rather than position, so a bank adding a column doesn't break a stored choice.
-- A layout is stored when an import is saved after Match columns or Change columns, and replaced on a later change. Discarding stores nothing.
+- Columns are stored by heading name rather than position: the normalized name, numbered from its second appearance when one heading repeats it ("date#2"). The signature must match exactly, so a heading that changes in any way is a new layout, matched once.
+- A layout is stored when an import is saved after Match columns or Change columns, and replaced on a later change. Discarding stores nothing. Saving with a stored layout updates its `last_used_at`. A stored layout that reads no rows opens Match columns with its choices.
+- A first row that holds a date or an amount is data, not a heading, so no layout is stored for it.
 - No statement content is stored. The table lives in the same app-private database, which is excluded from backup.
 
 ### Totals check
 
-- `StatementTotals` looks for labelled figures in English and Malay: total debit(s) or jumlah debit, total credit(s) or jumlah kredit, total withdrawals, total deposits; opening, beginning, or previous (statement) balance, balance b/f, or baki awal; closing, ending, new, or current balance, or baki akhir.
+- `StatementTotals` looks for labelled figures in English and Malay: total debit(s) or jumlah debit, total credit(s) or jumlah kredit, total withdrawals, total deposits; opening, beginning, or previous (statement) balance, balance b/f, or baki awal; closing, ending, or new balance, or baki akhir. "Current balance" is left out, because summary boxes use it for other accounts.
+- A label's figure is the first amount to its right on the line, or the amount under it within three lines, as in a summary box. A card balance marked CR is in credit and counts as negative.
+- PDF files only: CSV files show neither message.
 - It compares debits with the total debit, credits with the total credit, and closing minus opening with the rows' net amount. That last comparison accepts either sign, because a card statement's balance is money owed.
 - A mismatch shows the warning with its difference, a full match shows the one-line confirmation, and finding nothing shows neither. Saving is never blocked.
 - The Maybank readers' test-only self-checks become uses of the same check.
 
 ### Order and fallbacks
 
-Bank-specific readers, then a stored layout, then the table reader with automatic detection, then Match columns. The line reader runs only when no heading is found. A bank-specific reader that reads no rows passes the file on.
+Bank-specific readers, then a stored layout, then the table reader with automatic detection, then Match columns (`PdfReaders`, `ImportViewModel`). The line reader runs when no heading is found or the heading has no rows. A bank-specific reader that reads no rows passes the file on. A PDF table whose automatic choices read no rows opens Match columns.
 
 ### Testing
 
-- Synthetic PDFs drawn with columns at known positions, with invented data only, one per layout: savings with debit, credit, and balance columns; savings with one signed column and a balance; savings with unmarked amounts and a balance; a card statement with CR markers; posting and transaction dates; Malay-only headings; two-line bilingual headings; descriptions that continue across a page break.
+- Synthetic PDFs drawn with columns at known positions, with invented data only, one per layout: savings with debit, credit, and balance columns; savings with one signed column and a balance; savings with unmarked amounts and a balance; a card statement with CR markers; posting and transaction dates; Malay-only headings; two-line bilingual headings; descriptions that continue across a page break; names aligned left over right-aligned figures; names centred over figures with the newest row first.
 - Each fixture checks rows, types, dates, titles, unreadable counts, and the totals check. The Maybank fixtures keep passing unchanged.
 - Stored layouts: save, reuse without Match columns, replace, discard, and a 2 → 3 migration test against the exported schemas.
 - Performance: a 500-row positioned PDF reaches the Preview within Requirement 56.3's 5 seconds.

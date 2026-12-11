@@ -13,9 +13,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.normans.financetracker.MainDispatcherRule
 import com.normans.financetracker.data.ImportRepository
 import com.normans.financetracker.data.ImportResult
+import com.normans.financetracker.data.LayoutRepository
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.TestDb
 import com.normans.financetracker.domain.TxType
+import com.normans.financetracker.statement.AmountLayout
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.StatementError
 import com.normans.financetracker.statement.StatementFile
@@ -60,6 +62,7 @@ class ImportFlowTest {
         time = t.time,
         locale = Locale.UK,
         pdf = null,
+        layouts = LayoutRepository(t.db, t.time),
     )
 
     private suspend fun <T> real(block: suspend () -> T): T =
@@ -96,7 +99,7 @@ class ImportFlowTest {
         assertTrue(!s.selection.complete)
 
         // A wrong date column reads nothing: inline error, still on Match columns.
-        vm.updateSelection { it.copy(date = 1, debit = 2, credit = 3, split = true) }
+        vm.updateSelection { it.copy(date = 1, debit = 2, credit = 3, layout = AmountLayout.SPLIT) }
         vm.applyMapping()
         val err = vm.awaitState { it is ImportUiState.Mapping && it.noRows } as ImportUiState.Mapping
         assertTrue(err.noRows)
@@ -192,7 +195,7 @@ class ImportFlowTest {
         }
         compose.onNodeWithText("Match columns").assertIsDisplayed()
         compose.onNodeWithTag("map_continue").assertIsNotEnabled()
-        vm.updateSelection { it.copy(date = 0, debit = 2, credit = 3, split = true) }
+        vm.updateSelection { it.copy(date = 0, debit = 2, credit = 3, layout = AmountLayout.SPLIT) }
         compose.waitForIdle()
         compose.onNodeWithTag("map_continue").assertIsEnabled()
     }

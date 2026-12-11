@@ -41,8 +41,11 @@ object TableFixtures {
         Expected("2026-11-12", "GROCER CONTOH", 8_820, false),
     )
 
-    /** Two pages; the heading repeats, and the 07/11 row's details carry over to page 2. */
-    fun savings(): List<List<Line>> {
+    /**
+     * Two pages; the heading repeats, and the 07/11 row's details carry over to page 2. [totalDebit]
+     * is what the statement prints, so a test can make it disagree with the rows.
+     */
+    fun savings(totalDebit: String = "470.70"): List<List<Line>> {
         val p1 = Page(savingsColumns)
         header(p1, "CONTOH BANK BERHAD", 1, 2, "30/11/2026")
         // A summary box that also has a date and a balance name; the transaction table must still win.
@@ -69,7 +72,7 @@ object TableFixtures {
         p2.row("15/11/2026", "PROFIT RATE REVISED TO 2.50% P.A.")
         p2.row(null, "Closing Balance", null, null, "3,574.30")
         p2.skip()
-        p2.cells(Cell(100f, "Total Debit"), Cell(380f, "470.70", Align.RIGHT))
+        p2.cells(Cell(100f, "Total Debit"), Cell(380f, totalDebit, Align.RIGHT))
         p2.cells(Cell(100f, "Total Credit"), Cell(460f, "3,045.00", Align.RIGHT))
         footer(p2)
         return listOf(p1.lines, p2.lines)

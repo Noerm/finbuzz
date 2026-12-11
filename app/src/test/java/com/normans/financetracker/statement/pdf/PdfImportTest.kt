@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.normans.financetracker.MainDispatcherRule
 import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.data.ImportRepository
+import com.normans.financetracker.data.LayoutRepository
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.TestDb
 import com.normans.financetracker.domain.TxType
@@ -71,6 +72,7 @@ class PdfImportTest {
         time = t.time,
         locale = Locale.UK,
         pdf = opener,
+        layouts = LayoutRepository(t.db, t.time),
     )
 
     private fun ImportViewModel.await(predicate: (ImportUiState) -> Boolean) = runBlocking { real { state.first(predicate) } }

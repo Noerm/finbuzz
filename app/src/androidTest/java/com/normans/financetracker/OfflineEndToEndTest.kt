@@ -89,6 +89,7 @@ class OfflineEndToEndTest {
                 time = first.time,
                 locale = Locale.UK,
                 pdf = first.pdfOpener,
+                layouts = first.layouts,
             )
         }
         real { importVm.state.first { it is ImportUiState.Preview } }

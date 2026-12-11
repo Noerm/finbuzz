@@ -84,10 +84,12 @@ import com.normans.financetracker.R
 import com.normans.financetracker.data.ImportResult
 import com.normans.financetracker.data.db.CategoryEntity
 import com.normans.financetracker.domain.TxType
+import com.normans.financetracker.statement.AmountLayout
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.ProposedRow
 import com.normans.financetracker.statement.StatementError
 import com.normans.financetracker.statement.StatementKind
+import com.normans.financetracker.statement.TotalsCheck
 import com.normans.financetracker.ui.components.ConfirmDialog
 import com.normans.financetracker.ui.components.LocalFormatting
 import com.normans.financetracker.ui.components.MoneyText
@@ -117,8 +119,11 @@ fun ImportScreen(
         })
         is ImportUiState.Failed -> FileErrorScreen(s.error, onChooseAnother, onEnterByHand)
         is ImportUiState.Mapping -> MappingScreen(s, vm, onBack = {
-            vm.cancel()
-            onExit()
+            // From Change columns, Back returns to the Preview; otherwise it closes the import.
+            if (!vm.backFromMapping()) {
+                vm.cancel()
+                onExit()
+            }
         })
         is ImportUiState.Preview -> PreviewScreen(s, categories, vm, onDiscard = {
             vm.cancel()
@@ -264,7 +269,7 @@ private fun MappingScreen(state: ImportUiState.Mapping, vm: ImportViewModel, onB
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.mapping_intro))
+            Text(stringResource(if (state.changing) R.string.mapping_intro_change else R.string.mapping_intro))
             SampleTable(state.header, state.sample)
             val columns = state.header.mapIndexed { i, h -> i to h.ifBlank { null } }
             ColumnPicker(stringResource(R.string.mapping_date), columns, sel.date, "map_date") { c -> vm.updateSelection { it.copy(date = c) } }
@@ -273,25 +278,40 @@ private fun MappingScreen(state: ImportUiState.Mapping, vm: ImportViewModel, onB
             }
             Text(stringResource(R.string.mapping_amounts), style = MaterialTheme.typography.bodyLarge)
             Column(Modifier.selectableGroup()) {
-                listOf(true to R.string.mapping_split, false to R.string.mapping_signed).forEach { (split, label) ->
+                listOf(
+                    AmountLayout.SPLIT to R.string.mapping_split,
+                    AmountLayout.SIGNED to R.string.mapping_signed,
+                    AmountLayout.BALANCE to R.string.mapping_balance_layout,
+                    AmountLayout.CHARGES_UNLESS_CREDIT to R.string.mapping_charges,
+                ).forEach { (layout, label) ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = sel.split == split, onClick = { vm.updateSelection { it.copy(split = split) } }, role = Role.RadioButton)
-                            .padding(vertical = 4.dp),
+                            .selectable(
+                                selected = sel.layout == layout,
+                                onClick = { vm.updateSelection { it.copy(layout = layout) } },
+                                role = Role.RadioButton,
+                            )
+                            .padding(vertical = 4.dp)
+                            .testTag("map_layout_${layout.stored}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = sel.split == split, onClick = null)
+                        RadioButton(selected = sel.layout == layout, onClick = null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(label))
                     }
                 }
             }
-            if (sel.split) {
+            if (sel.layout == AmountLayout.SPLIT) {
                 ColumnPicker(stringResource(R.string.mapping_debit), columns, sel.debit, "map_debit") { c -> vm.updateSelection { it.copy(debit = c) } }
                 ColumnPicker(stringResource(R.string.mapping_credit), columns, sel.credit, "map_credit") { c -> vm.updateSelection { it.copy(credit = c) } }
             } else {
                 ColumnPicker(stringResource(R.string.mapping_amount), columns, sel.amount, "map_amount") { c -> vm.updateSelection { it.copy(amount = c) } }
+            }
+            if (sel.layout == AmountLayout.BALANCE) {
+                ColumnPicker(stringResource(R.string.mapping_balance), columns, sel.balance, "map_balance") { c ->
+                    vm.updateSelection { it.copy(balance = c) }
+                }
             }
             Picker(
                 label = stringResource(R.string.mapping_date_format),
@@ -359,12 +379,13 @@ private fun <T> Picker(label: String, options: List<Pair<T, String>>, selected: 
 }
 
 /** Import preview (UI.md §5.3). Only checked rows are written, all at once, after Save. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PreviewScreen(state: ImportUiState.Preview, categories: List<CategoryEntity>, vm: ImportViewModel, onDiscard: () -> Unit) {
     val plan = state.plan
     val f = LocalFormatting.current
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var confirmChange by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ProposedRow?>(null) }
     BackHandler { confirmDiscard = true }
 
@@ -412,9 +433,29 @@ private fun PreviewScreen(state: ImportUiState.Preview, categories: List<Categor
                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("preview_counts"))
                     if (plan.mixedCurrency) Banner(stringResource(R.string.preview_mixed_currency, f.currency.symbol))
                     if (plan.allDuplicates) Banner(stringResource(R.string.preview_all_duplicates))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (val totals = state.totals) {
+                        TotalsCheck.Matches -> Text(
+                            stringResource(R.string.preview_totals_match),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("preview_totals"),
+                        )
+                        is TotalsCheck.Mismatch -> Banner(
+                            stringResource(R.string.preview_totals_mismatch) + " " +
+                                stringResource(R.string.preview_totals_difference, f.amount(totals.differenceMinor)),
+                            Modifier.testTag("preview_totals"),
+                        )
+                        null -> Unit
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = vm::selectAll) { Text(stringResource(R.string.preview_select_all)) }
                         TextButton(onClick = vm::selectNone) { Text(stringResource(R.string.preview_select_none)) }
+                        if (state.columns) {
+                            TextButton(
+                                onClick = { if (state.edited) confirmChange = true else vm.changeColumns() },
+                                enabled = !state.saving,
+                                modifier = Modifier.testTag("preview_change_columns"),
+                            ) { Text(stringResource(R.string.preview_change_columns)) }
+                        }
                     }
                     HorizontalDivider()
                 }
@@ -433,6 +474,19 @@ private fun PreviewScreen(state: ImportUiState.Preview, categories: List<Categor
         }, onDismiss = { editing = null })
     }
 
+    if (confirmChange) {
+        ConfirmDialog(
+            title = stringResource(R.string.preview_change_title),
+            body = stringResource(R.string.preview_change_body),
+            confirmLabel = stringResource(R.string.preview_change_columns),
+            dismissLabel = stringResource(R.string.import_cancel),
+            onConfirm = {
+                confirmChange = false
+                vm.changeColumns()
+            },
+            onDismiss = { confirmChange = false },
+        )
+    }
     if (confirmDiscard) {
         ConfirmDialog(
             title = stringResource(R.string.preview_discard_title),
@@ -458,8 +512,8 @@ private fun PreviewScreen(state: ImportUiState.Preview, categories: List<Categor
 }
 
 @Composable
-private fun Banner(text: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+private fun Banner(text: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.WarningAmber, contentDescription = null)
             Spacer(Modifier.width(8.dp))

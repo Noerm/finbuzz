@@ -168,11 +168,15 @@
     <!-- Match columns (UI.md §5.2) -->
     <string name="mapping_title">Match columns</string>
     <string name="mapping_intro">We couldn\'t tell which column is which. Sample from your file:</string>
+    <string name="mapping_intro_change">Choose which column is which. Sample from your file:</string>
     <string name="mapping_date">Date column</string>
     <string name="mapping_description">Description column</string>
     <string name="mapping_amounts">Amounts</string>
     <string name="mapping_split">Separate debit/credit</string>
     <string name="mapping_signed">One signed column</string>
+    <string name="mapping_balance_layout">Amount and balance columns</string>
+    <string name="mapping_charges">Charges unless marked CR</string>
+    <string name="mapping_balance">Balance column</string>
     <string name="mapping_debit">Debit (expense)</string>
     <string name="mapping_credit">Credit (income)</string>
     <string name="mapping_amount">Amount</string>
@@ -203,6 +207,12 @@
     <string name="preview_all_duplicates">Everything in this file is already in your ledger.</string>
     <string name="preview_select_all">Select all</string>
     <string name="preview_select_none">Select none</string>
+    <string name="preview_change_columns">Change columns</string>
+    <string name="preview_change_title">Change columns?</string>
+    <string name="preview_change_body">Your edits to these rows will be lost.</string>
+    <string name="preview_totals_match">Matches the statement\'s totals.</string>
+    <string name="preview_totals_mismatch">These rows don\'t add up to the statement\'s totals. Check for missing or misread rows.</string>
+    <string name="preview_totals_difference">Difference: %1$s</string>
     <string name="preview_duplicate_of">Possible duplicate of \"%1$s\" on %2$s</string>
     <string name="preview_no_category">No category</string>
     <plurals name="preview_save">
