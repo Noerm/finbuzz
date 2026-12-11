@@ -120,6 +120,29 @@ data class ReviewItemEntity(
     val amounts: List<Long> get() = amountsMinor.split(',').mapNotNull { it.toLongOrNull() }
 }
 
+/**
+ * How one bank lays out its statements, stored when the person matches the columns (Requirement 63).
+ * Columns are kept by heading name, so the row holds no statement content: no amounts, descriptions,
+ * names, account numbers, or file names. [signature] is every heading name, normalized, in order.
+ */
+@Entity(tableName = "statement_layouts", indices = [Index(value = ["kind", "signature"], unique = true)])
+data class StatementLayoutEntity(
+    @PrimaryKey val id: String,
+    /** "csv" or "pdf". */
+    val kind: String,
+    val signature: String,
+    @ColumnInfo(name = "date_column") val dateColumn: String,
+    @ColumnInfo(name = "description_column") val descriptionColumn: String,
+    @ColumnInfo(name = "amount_column") val amountColumn: String?,
+    @ColumnInfo(name = "debit_column") val debitColumn: String?,
+    @ColumnInfo(name = "credit_column") val creditColumn: String?,
+    @ColumnInfo(name = "balance_column") val balanceColumn: String?,
+    @ColumnInfo(name = "amount_layout") val amountLayout: String,
+    @ColumnInfo(name = "date_order") val dateOrder: String,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+    @ColumnInfo(name = "last_used_at") val lastUsedAt: Instant,
+)
+
 data class MonthTotals(
     @ColumnInfo(name = "row_count") val rowCount: Int,
     @ColumnInfo(name = "income_minor") val incomeMinor: Long,

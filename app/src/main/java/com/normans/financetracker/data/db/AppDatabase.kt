@@ -11,7 +11,8 @@ import com.normans.financetracker.core.log.AppLog
 
 /**
  * Schema v1 holds every table slices 1, 2, 4, and 5 need. Slice 3 adds its review table through an
- * auto-migration from 1 to 2. There is no destructive migration fallback anywhere (PRD §12).
+ * auto-migration from 1 to 2, and slice 6 its stored statement layouts from 2 to 3. There is no
+ * destructive migration fallback anywhere (PRD §12).
  */
 @Database(
     entities = [
@@ -20,10 +21,11 @@ import com.normans.financetracker.core.log.AppLog
         SettingsEntity::class,
         ImportBatchEntity::class,
         ReviewItemEntity::class,
+        StatementLayoutEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun settings(): SettingsDao
     abstract fun importBatches(): ImportBatchDao
     abstract fun reviewItems(): ReviewDao
+    abstract fun layouts(): StatementLayoutDao
 
     companion object {
         const val FILE_NAME = "finance.db"

@@ -159,6 +159,22 @@ interface ReviewDao {
 }
 
 @Dao
+interface StatementLayoutDao {
+    @Query("SELECT * FROM statement_layouts WHERE kind = :kind AND signature = :signature")
+    suspend fun find(kind: String, signature: String): StatementLayoutEntity?
+
+    /** One layout per kind and heading: a later choice replaces it (Requirement 63.3). */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(layout: StatementLayoutEntity)
+
+    @Query("UPDATE statement_layouts SET last_used_at = :at WHERE id = :id")
+    suspend fun touch(id: String, at: Instant)
+
+    @Query("SELECT * FROM statement_layouts")
+    suspend fun all(): List<StatementLayoutEntity>
+}
+
+@Dao
 interface ImportBatchDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(batch: ImportBatchEntity)

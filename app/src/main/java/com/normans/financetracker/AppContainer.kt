@@ -5,6 +5,7 @@ import com.normans.financetracker.core.time.SystemTimeSource
 import com.normans.financetracker.core.time.TimeSource
 import com.normans.financetracker.data.CategoryRepository
 import com.normans.financetracker.data.ImportRepository
+import com.normans.financetracker.data.LayoutRepository
 import com.normans.financetracker.data.LedgerRepository
 import com.normans.financetracker.data.ReviewRepository
 import com.normans.financetracker.data.SettingsRepository
@@ -30,6 +31,9 @@ class AppContainer(
     val settings = SettingsRepository(db)
     val categories = CategoryRepository(db)
     val imports = ImportRepository(db, time)
+
+    /** Each bank's column choices from Match columns (slice 6). */
+    val layouts = LayoutRepository(db, time)
     val reviews = ReviewRepository(db, time)
 
     /** Parses notifications delivered to [com.normans.financetracker.notification.PaymentNotificationListener] (slice 3). */
