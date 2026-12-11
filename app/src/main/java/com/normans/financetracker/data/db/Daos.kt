@@ -9,6 +9,7 @@ import com.normans.financetracker.domain.ThemeSetting
 import com.normans.financetracker.domain.TxType
 import com.normans.financetracker.domain.WeekStart
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 @Dao
 interface TransactionDao {
@@ -62,6 +63,17 @@ interface TransactionDao {
     )
     suspend fun entriesBetween(firstDay: Long, lastDay: Long): List<StoredEntryRow>
 
+    /** The row a notification identity (key plus created time) already wrote, if any. */
+    @Query("SELECT * FROM transactions WHERE notification_key = :key LIMIT 1")
+    suspend fun byNotificationKey(key: String): TransactionEntity?
+
+    /** Captured rows of one app and amount posted inside the window, for the two-minute rule (PRD §10). */
+    @Query(
+        "SELECT * FROM transactions WHERE source = 'notification' AND source_app = :app " +
+            "AND amount_minor = :amountMinor AND occurred_at BETWEEN :from AND :to",
+    )
+    suspend fun capturedNear(app: String, amountMinor: Long, from: Instant, to: Instant): List<TransactionEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(tx: TransactionEntity)
 
@@ -112,6 +124,38 @@ interface SettingsDao {
 
     @Query("UPDATE settings SET symbol_after = :symbolAfter WHERE id = 1")
     suspend fun setSymbolAfter(symbolAfter: Boolean): Int
+
+    @Query("UPDATE settings SET capture_enabled = :enabled WHERE id = 1")
+    suspend fun setCaptureEnabled(enabled: Boolean): Int
+
+    @Query("UPDATE settings SET capture_app_ids = :ids WHERE id = 1")
+    suspend fun setCaptureAppIds(ids: String): Int
+}
+
+@Dao
+interface ReviewDao {
+    /** Newest notification first (UI.md §7). */
+    @Query("SELECT * FROM review_items ORDER BY posted_at DESC")
+    fun all(): Flow<List<ReviewItemEntity>>
+
+    @Query("SELECT COUNT(*) FROM review_items")
+    fun count(): Flow<Int>
+
+    @Query("SELECT * FROM review_items WHERE id = :id")
+    suspend fun byId(id: String): ReviewItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(item: ReviewItemEntity)
+
+    @Query("DELETE FROM review_items WHERE notification_key = :key")
+    suspend fun deleteByKey(key: String): Int
+
+    @Query("DELETE FROM review_items WHERE id = :id")
+    suspend fun delete(id: String): Int
+
+    /** The 30-day purge: removes the row and its raw text without any ledger write. */
+    @Query("DELETE FROM review_items WHERE created_at < :cutoff")
+    suspend fun purgeBefore(cutoff: Instant): Int
 }
 
 @Dao

@@ -55,6 +55,13 @@ class SettingsRepository(db: AppDatabase) {
     suspend fun setSymbolAfter(symbolAfter: Boolean): WriteResult =
         runWrite("settings_symbol") { dao.setSymbolAfter(symbolAfter) }
 
+    suspend fun setCaptureEnabled(enabled: Boolean): WriteResult =
+        runWrite("settings_capture") { dao.setCaptureEnabled(enabled) }
+
+    /** Package names never contain a comma, so the comma-separated column is safe (PRD §9). */
+    suspend fun setCaptureApps(packages: List<String>): WriteResult =
+        runWrite("settings_capture_apps") { dao.setCaptureAppIds(packages.distinct().joinToString(",")) }
+
     /** Changes only the currency code and symbol position; stored amounts never change (PRD §8.4). */
     suspend fun setCurrency(currency: CurrencyInfo): WriteResult = runWrite("settings_currency") {
         dao.setCurrency(currency.code, currency.symbolAfterByDefault)

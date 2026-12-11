@@ -1,6 +1,7 @@
 package com.normans.financetracker.data.db
 
 import androidx.room.TypeConverter
+import com.normans.financetracker.domain.ReviewReason
 import com.normans.financetracker.domain.ThemeSetting
 import com.normans.financetracker.domain.TxSource
 import com.normans.financetracker.domain.TxType
@@ -20,6 +21,9 @@ class Converters {
 
     @TypeConverter fun sourceToString(value: TxSource?): String? = value?.stored
     @TypeConverter fun stringToSource(value: String?): TxSource? = value?.let(TxSource::from)
+
+    @TypeConverter fun reasonToString(value: ReviewReason?): String? = value?.stored
+    @TypeConverter fun stringToReason(value: String?): ReviewReason? = value?.let(ReviewReason::from)
 
     @TypeConverter fun themeToString(value: ThemeSetting?): String? = value?.stored
     @TypeConverter fun stringToTheme(value: String?): ThemeSetting? = value?.let(ThemeSetting::from)

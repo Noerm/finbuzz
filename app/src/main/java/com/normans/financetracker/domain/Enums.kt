@@ -20,6 +20,17 @@ enum class TxSource(val stored: String) {
     }
 }
 
+/** Why a notification went to Needs review instead of the ledger (UI.md §7 reason chips). */
+enum class ReviewReason(val stored: String) {
+    NO_AMOUNT("no_amount"),
+    MULTIPLE_AMOUNTS("multiple_amounts"),
+    DIRECTION_UNCLEAR("direction_unclear");
+
+    companion object {
+        fun from(stored: String): ReviewReason = entries.first { it.stored == stored }
+    }
+}
+
 enum class ThemeSetting(val stored: String) {
     SYSTEM("system"),
     LIGHT("light"),

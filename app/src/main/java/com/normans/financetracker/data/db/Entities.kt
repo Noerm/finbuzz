@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.normans.financetracker.domain.ReviewReason
 import com.normans.financetracker.domain.ThemeSetting
 import com.normans.financetracker.domain.TxSource
 import com.normans.financetracker.domain.TxType
@@ -95,6 +96,29 @@ data class ImportBatchEntity(
     @ColumnInfo(name = "rows_saved") val rowsSaved: Int,
     @ColumnInfo(name = "rows_skipped") val rowsSkipped: Int,
 )
+
+/**
+ * A notification that did not have one clear amount and direction (PRD §8.2). [rawText] is the only
+ * place notification text is stored; it goes away with the row on save, dismiss, or the 30-day purge.
+ * [notificationKey] is the identity (key plus created time), so a second delivery replaces the item.
+ */
+@Entity(tableName = "review_items", indices = [Index("created_at"), Index("notification_key")])
+data class ReviewItemEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "notification_key") val notificationKey: String,
+    @ColumnInfo(name = "source_app") val sourceApp: String,
+    @ColumnInfo(name = "posted_at") val postedAt: Instant,
+    @ColumnInfo(name = "utc_offset_min") val utcOffsetMinutes: Int,
+    val reason: ReviewReason,
+    @ColumnInfo(name = "raw_text") val rawText: String,
+    /** Every amount found, in minor units, comma-separated, for the Save… amount chips. */
+    @ColumnInfo(name = "amounts_minor") val amountsMinor: String,
+    @ColumnInfo(name = "guessed_type") val guessedType: TxType?,
+    @ColumnInfo(name = "suggested_title") val suggestedTitle: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    val amounts: List<Long> get() = amountsMinor.split(',').mapNotNull { it.toLongOrNull() }
+}
 
 data class MonthTotals(
     @ColumnInfo(name = "row_count") val rowCount: Int,

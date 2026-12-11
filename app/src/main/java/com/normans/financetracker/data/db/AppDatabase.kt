@@ -2,6 +2,7 @@ package com.normans.financetracker.data.db
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -13,9 +14,16 @@ import com.normans.financetracker.core.log.AppLog
  * auto-migration from 1 to 2. There is no destructive migration fallback anywhere (PRD §12).
  */
 @Database(
-    entities = [TransactionEntity::class, CategoryEntity::class, SettingsEntity::class, ImportBatchEntity::class],
-    version = 1,
+    entities = [
+        TransactionEntity::class,
+        CategoryEntity::class,
+        SettingsEntity::class,
+        ImportBatchEntity::class,
+        ReviewItemEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -23,6 +31,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun categories(): CategoryDao
     abstract fun settings(): SettingsDao
     abstract fun importBatches(): ImportBatchDao
+    abstract fun reviewItems(): ReviewDao
 
     companion object {
         const val FILE_NAME = "finance.db"
