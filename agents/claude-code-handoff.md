@@ -2,7 +2,7 @@
 
 For Claude Code, together with `agents/claude-code.md`. Written by Kiro on 2026-12-11 at commit `53c9230`, and updated the same day with the person's slice 3 decisions.
 
-Slices 1, 2, 4, and 5 are built and committed: the ledger and Home, Settings, CSV import, and PDF import. Slice 3 is specified but has no code. This file lists what already exists, where slice 3 plugs in, how to run the checks, and the person's decisions. If it disagrees with `PRD.md` or `agents/claude-code.md`, follow those.
+Slices 1, 2, 4, and 5 are built and committed: the ledger and Home, Settings, CSV import, and PDF import. Slice 3 is specified but has no code. This file lists what already exists, where slice 3 plugs in, how to run the checks, and the person's decisions. If it disagrees with `PRD.md` or `agents/claude-code.md`, follow those, except for "Decisions from the person" below: those came later and replace PRD §10's notification-key rule and extend the direction words in `agents/claude-code.md`.
 
 ## Read first
 
