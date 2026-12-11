@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | Product | Finance Tracker |
-| Document | PRD v1.1 |
-| Status | Draft |
-| Platform | Mobile phone (iOS and Android) |
+| Document | PRD v1.2 |
+| Status | Phase 1 complete (2026-12-11). Later phases are added as new sections in §14. |
+| Platform | Android. iOS is named below but not built. |
 | Data | On-device only. No account, no server, no network required. |
 
 ## 1. Summary
@@ -25,7 +25,10 @@ People lose track of money because transactions are split across cash, cards, an
 5. Let the person set display name preferences and the currency used for entry and display.
 6. Run fully offline. Uninstalling the app or clearing its storage is the only way the app itself deletes the database.
 
-## 4. Non-goals (v1)
+## 4. Non-goals (Phase 1)
+
+These were out of scope for Phase 1. `docs/ROADMAP.md` lists which could be taken up in a later phase.
+
 
 - Cloud backup, sync across phones, or any user account.
 - Connecting to a bank’s live API or open-banking feed.
@@ -209,6 +212,8 @@ The person can edit a row’s type, title, or category, uncheck rows, and then c
 - The import completes with the phone offline.
 - A PDF with no text layer does not create records and explains why.
 
+**Any-bank PDF import (added in Phase 1, slice 6).** Statements from any bank, savings account or credit card, are read as tables from the position of each word on the page, not by bank-specific code. The Maybank readers stay as shortcuts. Money in or out comes from separate debit and credit columns, signs, DR or CR markers, or the change in the running balance. When the app can't tell, it asks on Match columns and remembers the answer for that bank's next statement. The Preview shows whether the rows match the totals the statement prints, and never blocks saving. CSV rules above are unchanged. Requirements 60–65 in `.kiro/specs/finance-tracker/requirements.md` carry the acceptance lines.
+
 ### 8.4 Settings — user and currency
 
 Settings are stored in the same local database. There is no profile server.
@@ -387,25 +392,40 @@ A notification matches an existing notification row when the notification key is
 - Amounts meet contrast requirements in light and dark theme.
 - The ledger write is transactional: a failed import confirm rolls back the whole batch.
 
-## 14. Release slices
+## 14. Phases and release slices
+
+The product is built in phases. Each phase is a set of release slices that is usable on its own, has its own spec folder, and is tagged in git. Phase pages are in `docs/phases/`, and `docs/ROADMAP.md` lists what could come next. Slice numbers and requirement numbers keep counting upward across phases, so a reference like "Requirement 52" never changes meaning.
+
+### Phase 1: offline ledger, notification capture, statement import (complete, tag `phase-1`)
+
+Spec: `.kiro/specs/finance-tracker/` (Requirements 1–65). Page: `docs/phases/phase-1.md`.
 
 1. **Local ledger and Home.** Database, manual add, month list, balance, edit, delete.
 2. **Settings.** Display name, theme, currency formatting.
 3. **Notification capture.** Android listener, selected payment apps, auto-register, Needs review, duplicate updates.
 4. **CSV import.** Mapping, preview, duplicate hints, confirm.
 5. **PDF import.** Text-layer statements only, same preview and confirm path.
+6. **Any-bank statement import.** Table reader for any bank's PDF, direction rules, Match columns for PDFs, remembered layouts, totals check (added 2026-12-11).
 
 Each slice is still offline. Slice 1 is already a usable budget tracker.
 
+### Phase 2 and later
+
+Not planned. Candidates and what each needs are in `docs/ROADMAP.md`. To start one, follow `docs/README.md` ("Starting a new phase"), then add a section here named "Phase N" with the new behaviour and acceptance lines. Do not edit the Phase 1 text above to add new work.
+
 ## 15. Open questions
 
-1. Should Home’s “balance” stay all-time, or should the header show only the selected month’s net (income − expenses) and move all-time balance to a smaller line? This PRD chooses all-time balance as the primary number because that matches “overall balance,” with the month totals directly underneath.
-2. Is a single currency enough for v1? This PRD says yes.
-3. Should the person be able to add their own categories in v1, or only rename the built-in ones? This PRD allows rename and hide, and leaves new categories as a small follow-up if the built-in list is not enough.
-4. Which PDF layouts from the person’s actual banks must the first parser support? That needs sample statements before build, kept out of the repository if they contain real account data.
-5. Which payment apps are in the first parser set? Each app’s notification wording is different. v1 should ship parsers for the apps the person actually uses, tested with sample notification text that has amounts and names replaced.
+Status at the end of Phase 1 is in brackets. New phases add their own questions in their phase page.
 
-## 16. Success criteria for v1
+1. Should Home’s “balance” stay all-time, or should the header show only the selected month’s net (income − expenses) and move all-time balance to a smaller line? This PRD chooses all-time balance as the primary number because that matches “overall balance,” with the month totals directly underneath. [Decided: all-time balance, as built.]
+2. Is a single currency enough for v1? This PRD says yes. [Decided: one currency; changing it keeps stored numbers.]
+3. Should the person be able to add their own categories in v1, or only rename the built-in ones? This PRD allows rename and hide, and leaves new categories as a small follow-up if the built-in list is not enough. [Rename and hide built; own categories are a Phase 2 candidate.]
+4. Which PDF layouts from the person’s actual banks must the first parser support? That needs sample statements before build, kept out of the repository if they contain real account data. [Maybank savings and credit card are built; slice 6 reads other banks' tables, but only invented statements have been tested. Open.]
+5. Which payment apps are in the first parser set? Each app’s notification wording is different. v1 should ship parsers for the apps the person actually uses, tested with sample notification text that has amounts and names replaced. [Maybank only. Open for other apps.]
+
+## 16. Success criteria for v1 (Phase 1)
+
+Each line is covered by automated tests, listed in the spec's `tasks.md` checkpoints. Notification capture has been run on the test emulator, not over a long period on a real phone.
 
 - A new install works with the network off from the first launch through adding transactions, importing a CSV, and changing currency.
 - Home always shows all-time balance, the selected month’s income, the selected month’s expenses, and that month’s list.

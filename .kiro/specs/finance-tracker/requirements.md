@@ -38,6 +38,10 @@ How this document is organised:
 - **Table reader**: the reader that rebuilds any statement's transaction table from the position of each word on the page (slice 6).
 - **Stored layout**: the person's column choices for one statement heading, kept on the phone and reused for later files with the same heading.
 
+## Phase
+
+All of Requirements 1–65 belong to Phase 1 (see `docs/phases/phase-1.md`). New phases get their own spec folder and continue the numbering from 66.
+
 ## Traceability
 
 | Req | Source | Slice |

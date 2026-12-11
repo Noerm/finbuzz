@@ -35,6 +35,12 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 The APK is written to `app/build/outputs/apk/release/app-release.apk`. Instrumented tests (`:app:connectedDebugAndroidTest`) should run on an emulator, not on a phone you use, because one test deletes the app's database.
 
-## Specification
+## Documentation
 
-Requirements, design, and tasks are in `.kiro/specs/finance-tracker/`. The product and screen rules are in `PRD.md` and `UI.md`.
+The project grows in phases. Start with [`docs/README.md`](docs/README.md).
+
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): phases, and candidates for Phase 2
+- [`docs/phases/phase-1.md`](docs/phases/phase-1.md): what Phase 1 delivered and how to check it
+- [`docs/architecture.md`](docs/architecture.md): code map, working rules, and checks
+- `PRD.md` and `UI.md`: product and screen rules
+- `.kiro/specs/finance-tracker/`: Phase 1 requirements (1–65), design, and tasks

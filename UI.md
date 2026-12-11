@@ -1,7 +1,7 @@
 # Finance Tracker — UI: Screens & States
 
 Source of truth: `PRD.md` v1.1. Stack: Kotlin, Jetpack Compose, Material 3, one phone, portrait, no network.
-Scope: v1 only. No accounts, sync, cloud backup, bank APIs, SMS, budgets, goals, or receipt scanning.
+Scope: Phase 1. No accounts, sync, cloud backup, bank APIs, SMS, budgets, goals, or receipt scanning. Changes made by later phases are in the change log at the end of this file.
 
 > [!NOTE]
 > Status: approved 2026-12-09. Open questions in §9 keep their drafted defaults unless revised.
@@ -419,7 +419,6 @@ Entry points are the Home banner and the Settings row.
 | Needs review | Nothing to review | Cards | Load failed · save failed |
 
 ---
-
 ## 9. Open questions for you
 
 > [!IMPORTANT]
@@ -430,3 +429,15 @@ Entry points are the Home banner and the Settings row.
 3. **Expense colour.** Expenses use the default text colour and income uses green, with the sign always shown. Would you prefer red expenses?
 4. **Home list grouping.** The date goes in each row's supporting line (as in the PRD sketch) instead of sticky day headers. OK?
 5. **Import result.** I used a bottom sheet with month chips. A snackbar is the simpler alternative.
+
+---
+## 10. Change log by phase
+
+Screens above describe the first approved design. Each phase records here what it changed, so the sections above stay readable as the original.
+
+### Phase 1, slice 6 (2026-12-11): any-bank statement import
+
+- **§5.2 Match columns** now also opens for PDF tables when the columns or the direction are unclear. The amount choice has four options: "Separate debit/credit", "One signed column", "Amount and balance columns" (with a "Balance column" picker), and "Charges unless marked CR". Opened from Change columns, the intro reads "Choose which column is which. Sample from your file:" and Back returns to the Preview.
+- **§5.3 Import preview** gains a "Change columns" text button for files read through their columns. If rows were edited, it first asks "Change columns?" with "Your edits to these rows will be lost.", with Change columns and Cancel.
+- **§5.3 Import preview** gains a totals line for PDFs that print totals: "Matches the statement's totals." or a banner "These rows don't add up to the statement's totals. Check for missing or misread rows." followed by the difference. Saving stays enabled.
+- **§5.1** "None of the N lines could be read." now also covers PDF tables whose rows all fail.
