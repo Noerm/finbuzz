@@ -123,6 +123,14 @@ class PdfImportTest {
         assertTrue("password must not be logged", ShadowLog.getLogs().none { it.msg?.contains(PdfFixtures.USER_PASSWORD) == true })
     }
 
+    @Test fun maybankCardStatementPdfImportsEveryChargeAndCredit() {
+        val vm = vm(PdfFixtures.textPdf(context, MaybankCardFixture.pageTexts()), "card_nov.pdf")
+        val preview = vm.await { it is ImportUiState.Preview } as ImportUiState.Preview
+        assertEquals(MaybankCardFixture.rows.map { it.expectedTitle }, preview.plan.rows.map { it.title })
+        assertEquals(1, preview.plan.unreadable) // the profit rate notice
+        assertTrue(preview.plan.rows.all { it.checked })
+    }
+
     @Test fun reimportingTheSamePdfAddsZeroRows() {
         val bytes = PdfFixtures.textPdf(context, MaybankFixture.pageTexts())
         val first = vm(bytes)
@@ -179,15 +187,24 @@ class PdfImportTest {
         val x = PdfTextExtractor.extract(context, bytes, System.getenv("FT_SAMPLE_PDF_PASSWORD"))
         assertTrue("could not open the sample: $x", x is PdfExtraction.Pages)
         val pages = (x as PdfExtraction.Pages).pages
-        assertTrue("sample is not a Maybank statement", MaybankSavingsLayout.matches(pages))
         val ctx = PdfParseContext("sample.pdf", CurrencyCatalog.get("MYR"), LocalDate.now(), DateOrder.DMY)
-        val s = MaybankSavingsLayout.parse(pages, ctx)
-        val totals = MaybankSavingsLayout.statementTotals(pages, 2)
+        val s = PdfStatementParser.parse(pages, ctx)
         val credit = s.rows.filter { it.type == TxType.INCOME }.sumOf { it.amountMinor }
         val debit = s.rows.filter { it.type == TxType.EXPENSE }.sumOf { it.amountMinor }
         println("real statement: ${s.rows.size} rows, ${s.unreadable} unreadable")
-        assertEquals("total credit", totals.totalCredit, credit)
-        assertEquals("total debit", totals.totalDebit, debit)
-        assertEquals(0, s.unreadable)
+        when {
+            MaybankSavingsLayout.matches(pages) -> {
+                val totals = MaybankSavingsLayout.statementTotals(pages, 2)
+                assertEquals("total credit", totals.totalCredit, credit)
+                assertEquals("total debit", totals.totalDebit, debit)
+                assertEquals(0, s.unreadable)
+            }
+            MaybankCardLayout.matches(pages) -> {
+                val totals = MaybankCardLayout.statementTotals(pages, 2)
+                assertEquals("total credit", totals.totalCredit, credit)
+                assertEquals("total debit", totals.totalDebit, debit)
+            }
+            else -> throw AssertionError("sample is not a Maybank savings or credit card statement")
+        }
     }
 }

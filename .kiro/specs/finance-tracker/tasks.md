@@ -200,6 +200,10 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Route PDF rows from either layout through `ImportPlanner`, the Preview, the commit, and the result sheet, which shows the unreadable line count for PDFs only when it is above 0.
     - Robolectric tests: a PDF import saves only checked rows; a second import of the same PDF adds zero rows; a password-protected PDF imports after the right password; an image-only PDF creates no records; the result sheet shows the unreadable count.
     - _Requirements: 13.1, 14.1, 14.2, 51.2, 52.7, 58.3_
+  - [x] 5.7 Maybank credit card layout (reported 2026-12-11)
+    - A Maybank credit card statement imported only its two `CR` rows: it fell through to `GenericLineLayout`, which has no running balance to tell charges from credits, so it counted the 9 charges as unreadable. Add `MaybankCardLayout` (design.md) before the generic layout, and stop the generic layout from putting a second leading date in the title.
+    - Tests on a synthetic card fixture (invented data): every charge and credit found with the right type; transaction dates with the year from the statement date, including a January statement with December rows; the profit rate notice counted unreadable; zero amounts dropped; sums match the statement's totals; a re-import is all duplicates; the PDF imports through the Preview; the generic title fix.
+    - _Requirements: 28.1, 29.1, 52.6, 52.7, 52.8_
   - [x] 5.6 Checkpoint: slice 5
     - Run the checks, and the optional real-statement test if you have set the two variables.
     - Report the PRD acceptance lines met: §8.3 bullet 4 (offline import) for PDF and bullet 5 (no text layer); §12 rows "Statement row with an unparseable date" and "Statement row with zero amount" for PDF rows; plus the review decision on password-protected PDFs.

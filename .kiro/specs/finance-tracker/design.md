@@ -319,7 +319,7 @@ flowchart LR
 
 **Layouts**
 
-`PdfLayout` is a small interface (`matches(pages)`, `parse(pages)`). Layouts are tried in order: `MaybankSavingsLayout`, then `GenericLineLayout`.
+`PdfLayout` is a small interface (`matches(pages)`, `parse(pages)`). Layouts are tried in order: `MaybankSavingsLayout`, `MaybankCardLayout`, then `GenericLineLayout`.
 
 **`MaybankSavingsLayout`**, built from the sample statement:
 
@@ -350,13 +350,23 @@ flowchart LR
 - **Source hash input:** the transaction type plus all detail lines, so a re-import of the same PDF produces the same hash.
 - **Self-check in tests:** the statement prints `BEGINNING BALANCE`, `ENDING BALANCE`, `TOTAL CREDIT`, and `TOTAL DEBIT`. The layout tests assert that the parsed income and expense sums equal the two totals and that beginning + credits − debits = ending, which catches any missed or misread row.
 
+**`MaybankCardLayout`**, added on 2026-12-11 after a Maybank credit card statement imported only its two `CR` rows (it fell through to the generic layout, which has no running balance to tell charges from credits):
+
+- **Match:** the text contains "Maybank", "CREDIT CARD", "Posting Date", and "Transaction Date".
+- **Row:** `dd/MM dd/MM description amount[CR]` (posting date, transaction date). A trailing `CR` is income (a card payment, refund, or cash back); any other amount is a charge and an expense. Dates are always day first, whatever the phone's locale.
+- **Date and year:** the transaction date, with the year from the statement date (`08 NOV 26`), so a January statement's December rows get the previous year.
+- **Title:** the description without its trailing country code ("KEDAI RUNCIT CONTOH SP SEPANG MY" → "KEDAI RUNCIT CONTOH SP SEPANG"). Instalment markers such as `:010/012` stay.
+- **Unreadable:** a dated line without an amount, such as "RTL PROFIT CHRG RATE 15.00%", is counted, never guessed.
+- **Self-check in tests:** credits and charges sum to TOTAL CREDIT THIS MONTH and TOTAL DEBIT THIS MONTH, and the previous balance plus charges minus credits equals SUB TOTAL.
+- A card payment appears as income here and as an expense ("PYMT FROM A/C") in the savings statement, so importing both nets the payment to zero and counts each purchase once.
+
 **`GenericLineLayout`** (other banks):
 
 - takes lines that start with a date token and contain at least one money token;
 - with two or more money tokens, treats the last as the running balance and the one before it as the amount;
 - reads direction from explicit markers (`-`, `+`, `DR`, `CR`, parentheses), otherwise from the change in running balance against the previous parsed row;
 - counts a line with a date but no amount, or no determinable direction, as unreadable;
-- uses the text between the date and the first money token as the title;
+- uses the text between the date and the first money token as the title, without a second leading date (a transaction date after a posting date);
 - applies the same year inference, decimal rules, and zero-amount drop as CSV.
 
 PDF rows from either layout enter the same `ImportPlanner`, Preview, commit, and result as CSV rows.

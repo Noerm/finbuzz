@@ -6,6 +6,7 @@ import com.normans.financetracker.statement.AmountParsing
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.DateParsing
 import com.normans.financetracker.statement.ParsedRow
+import com.normans.financetracker.statement.PartialDate
 import com.normans.financetracker.statement.ParsedStatement
 import com.normans.financetracker.statement.StatementKind
 import com.normans.financetracker.statement.csv.CsvStatementParser
@@ -28,13 +29,19 @@ interface PdfLayout {
 
 object PdfStatementParser {
     /** Bank layouts first; the generic line layout catches everything else. */
-    val layouts: List<PdfLayout> = listOf(MaybankSavingsLayout, GenericLineLayout)
+    val layouts: List<PdfLayout> = listOf(MaybankSavingsLayout, MaybankCardLayout, GenericLineLayout)
 
     fun parse(pages: List<String>, ctx: PdfParseContext): ParsedStatement =
         layouts.first { it.matches(pages) }.parse(pages, ctx)
 }
 
 private fun collapse(s: String) = s.trim().replace(Regex("""\s+"""), " ")
+
+/** Country codes that end a merchant's location in Maybank statements. */
+private val COUNTRY_CODES = setOf(
+    "MY", "SG", "US", "GB", "AU", "HK", "ID", "TH", "CN", "JP", "IN", "PH", "VN", "KR", "TW", "AE", "SA",
+    "NZ", "CA", "IE", "NL", "DE", "FR", "BN",
+)
 
 /**
  * Maybank savings-account statements, built from the sample shared in the review (2026-12-09):
@@ -52,10 +59,7 @@ object MaybankSavingsLayout : PdfLayout {
 
     private val channels = setOf("MBB CT", "MBB CT-", "DUITNOW QR", "DUITNOW QR-", "MAE QR", "MAE QR-", "SALE DEBIT", "REFUND SALE")
     private val autodebit = Regex("""^AUTODEBIT \d+$""")
-    private val countryCodes = setOf(
-        "MY", "SG", "US", "GB", "AU", "HK", "ID", "TH", "CN", "JP", "IN", "PH", "VN", "KR", "TW", "AE", "SA",
-        "NZ", "CA", "IE", "NL", "DE", "FR", "BN",
-    )
+    private val countryCodes = COUNTRY_CODES
 
     override fun matches(pages: List<String>): Boolean {
         val text = pages.joinToString("\n")
@@ -190,6 +194,100 @@ object MaybankSavingsLayout : PdfLayout {
 }
 
 /**
+ * Maybank credit card statements, built from the card statement shared on 2026-12-11. Each row has a
+ * posting date and a transaction date (`dd/MM`, no year), the description (the merchant, then its city
+ * and country), and the amount in RM. A trailing `CR` marks a credit (a payment, refund, or cash back);
+ * any other amount is a charge. There is no running balance, so the generic layout could not tell
+ * charges from credits. Rows are dated by the transaction date, with the year from the statement date
+ * (`08 NOV 26`). Card statements always write dates day first, whatever the phone's locale.
+ */
+object MaybankCardLayout : PdfLayout {
+    private val row = Regex(
+        """^\s*(\d{2})/(\d{2})\s+(\d{2})/(\d{2})\s+(.*?)\s*(\d{1,3}(?:,\d{3})*\.\d{2})\s?(CR)?\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val datedLine = Regex("""^\s*\d{2}/\d{2}\s+\d{2}/\d{2}(?:\s|$)""")
+    private val statementDate = Regex(
+        """(?<!\d)(\d{2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{2})(?!\d)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val months = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+
+    override fun matches(pages: List<String>): Boolean {
+        val text = pages.joinToString("\n")
+        return text.contains("Maybank", ignoreCase = true) &&
+            text.contains("CREDIT CARD", ignoreCase = true) &&
+            text.contains("Posting Date", ignoreCase = true) &&
+            text.contains("Transaction Date", ignoreCase = true)
+    }
+
+    /** The statement date, which anchors the year of every `dd/MM` row; null when it can't be found. */
+    fun statementDate(pages: List<String>): LocalDate? {
+        val text = pages.joinToString("\n")
+        val label = text.indexOf("Statement Date", ignoreCase = true)
+        val m = statementDate.find(text, if (label >= 0) label else 0) ?: return null
+        return try {
+            LocalDate.of(2000 + m.groupValues[3].toInt(), months.indexOf(m.groupValues[2].uppercase()) + 1, m.groupValues[1].toInt())
+        } catch (e: DateTimeException) {
+            null
+        }
+    }
+
+    override fun parse(pages: List<String>, ctx: PdfParseContext): ParsedStatement {
+        val anchor = statementDate(pages) ?: ctx.today
+        val rows = mutableListOf<ParsedRow>()
+        var unreadable = 0
+        var dataLines = 0
+        for (line in pages.flatMap { it.lines() }) {
+            if (!datedLine.containsMatchIn(line)) continue
+            dataLines++
+            val m = row.find(line)
+            val date = m?.let { PartialDate(it.groupValues[3].toInt(), it.groupValues[4].toInt(), null).resolve(anchor) }
+            val minor = m?.let { AmountParsing.toMinor(BigDecimal(it.groupValues[6].replace(",", "")), ctx.currency.decimals) }
+            if (m == null || date == null || minor == null) {
+                // A dated line without an amount, such as the profit rate notice: counted, never guessed.
+                unreadable++
+                continue
+            }
+            if (minor == 0L) continue // zero amount: drop (PRD §12)
+            val description = collapse(m.groupValues[5])
+            rows += ParsedRow(
+                date = date,
+                type = if (m.groupValues[7].isNotEmpty()) TxType.INCOME else TxType.EXPENSE,
+                amountMinor = minor,
+                description = title(description),
+                hashText = "${m.groupValues[1]}/${m.groupValues[2]} $description",
+            )
+        }
+        return ParsedStatement(StatementKind.PDF, ctx.fileName, rows, unreadable, dataLines)
+    }
+
+    /** The description without its trailing country code: "… SP SEPANG MY" becomes "… SP SEPANG". */
+    fun title(description: String): String {
+        val words = description.split(' ')
+        val title = if (words.size > 1 && words.last() in COUNTRY_CODES) words.dropLast(1).joinToString(" ") else description
+        return title.ifEmpty { CsvStatementParser.NO_DESCRIPTION }
+    }
+
+    data class Totals(val previous: Long?, val totalCredit: Long?, val totalDebit: Long?, val subTotal: Long?)
+
+    /** The statement's own figures, for the totals self-check in tests (design.md). */
+    fun statementTotals(pages: List<String>, decimals: Int): Totals {
+        val text = pages.joinToString("\n")
+        val amount = """(\d{1,3}(?:,\d{3})*\.\d{2})"""
+        fun find(pattern: String): Long? = Regex(pattern + amount, RegexOption.IGNORE_CASE).find(text)
+            ?.groupValues?.get(1)?.let { AmountParsing.toMinor(BigDecimal(it.replace(",", "")), decimals) }
+        return Totals(
+            previous = find("""YOUR PREVIOUS STATEMENT BALANCE\s*"""),
+            // The amount follows a Malay caption line, e.g. "(JUMLAH KREDIT)".
+            totalCredit = find("""TOTAL CREDIT THIS MONTH[\s\S]{0,60}?"""),
+            totalDebit = find("""TOTAL DEBIT THIS MONTH[\s\S]{0,60}?"""),
+            subTotal = find("""SUB TOTAL/JUMLAH\s*"""),
+        )
+    }
+}
+
+/**
  * Fallback for other banks: lines that start with a date and contain money tokens. With two or
  * more tokens the last is the running balance. Direction comes from explicit markers or from the
  * change in running balance; a line with neither is unreadable, never guessed.
@@ -200,6 +298,7 @@ object GenericLineLayout : PdfLayout {
     )
     private val fullDate = Regex("""(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4})(?!\d)""")
     private val money = Regex("""\(?[-−+]?\d{1,3}(?:,\d{3})*\.\d{2}\)?(?:\s?(?:DR|CR|Dr|Cr)\b|[-+](?=\s|$))?""")
+    private val secondDate = Regex("""^\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?\s+""")
 
     override fun matches(pages: List<String>) = true
 
@@ -258,7 +357,9 @@ object GenericLineLayout : PdfLayout {
                 unreadable++
                 continue
             }
-            val title = collapse(rest.substring(0, amountToken.range.first)).ifEmpty { CsvStatementParser.NO_DESCRIPTION }
+            // Statements with a posting date and a transaction date: the second date is not part of the title.
+            val title = collapse(rest.substring(0, amountToken.range.first)).replace(secondDate, "")
+                .ifEmpty { CsvStatementParser.NO_DESCRIPTION }
             rows += ParsedRow(date, type, minor, title)
         }
         return ParsedStatement(StatementKind.PDF, ctx.fileName, rows, unreadable, dataLines)

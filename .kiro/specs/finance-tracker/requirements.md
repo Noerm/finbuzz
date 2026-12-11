@@ -64,7 +64,7 @@ How this document is organised:
 | 49 | PRD §8.3 CSV expectations; UI.md §5.2 | 4 |
 | 50 | PRD §8.3 preview; UI.md §5.3 | 4 |
 | 51 | PRD §8.3 result; UI.md §5.4 | 4 |
-| 52 | PRD §8.3 PDF expectations; kiro.md slice 5; Maybank sample (review 2026-12-09) | 5 |
+| 52 | PRD §8.3 PDF expectations; kiro.md slice 5; Maybank savings sample (review 2026-12-09); Maybank credit card statement (reported 2026-12-11) | 5 |
 | 53 | PRD §10, §8.5 (source row hash); kiro.md | 4 |
 | 54 | PRD §13 (transactional write); kiro.md slice 4 | 4 |
 | 55 | PRD §6, §8.5, §11; kiro.md manifest rule | 1, 4, 5 |
@@ -707,7 +707,7 @@ Source: PRD §8.3 result; UI.md §5.4. Slice 4.
 
 ### Requirement 52: PDF statements with a text layer
 
-Source: PRD §8.3 PDF expectations; `agents/kiro.md` slice 5; the Maybank savings statement shared in the review on 2026-12-09 (answers PRD §15 Q4). Slice 5.
+Source: PRD §8.3 PDF expectations; `agents/kiro.md` slice 5; the Maybank savings statement shared in the review on 2026-12-09 (answers PRD §15 Q4); the Maybank credit card statement reported on 2026-12-11, of which only the two credit rows were imported. Slice 5.
 
 **User Story:** As the person, I want to import the PDF statements my bank sends, through the same review step as CSV.
 
@@ -720,6 +720,7 @@ Source: PRD §8.3 PDF expectations; `agents/kiro.md` slice 5; the Maybank saving
 5. WHEN a PDF does not match a known bank layout, THE Importer SHALL use the generic line layout.
 6. THE Importer SHALL skip and count each line that has a date but no readable amount or direction.
 7. THE Importer SHALL send PDF rows through the same Preview, duplicate check, confirm, rollback, and result as CSV rows.
+8. WHEN the PDF is a Maybank credit card statement, THE Importer SHALL date each row by its transaction date (not its posting date), with the year from the statement date; SHALL make an amount ending in `CR` income and any other amount an expense; and SHALL title the row with its description minus the trailing country code.
 
 ### Requirement 53: Duplicate detection rule
 
