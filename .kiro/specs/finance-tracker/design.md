@@ -405,6 +405,91 @@ fun isDuplicate(row: ProposedRow, stored: StoredEntry): Boolean =
 - `ImportRepository.commit` runs `db.withTransaction { insert batch; insertAll(rows) }`. Rows get `source = import`, the batch id, the source hash, the active currency, the edited title, type, and category, and 00:00 local time on the statement date. Any exception rolls the whole batch back and returns `Failure`, which shows "Import failed. Nothing was saved." with Try again (same rows and selection) and Cancel.
 - On success, `MainViewModel` receives the result (saved, possible duplicates left unchecked, unreadable count for PDFs, and rows per month) and Home selects the latest month that received rows and shows the sheet.
 
+## Dynamic statement import (slice 6, added 2026-12-11)
+
+The person asked for PDF statements from any bank, savings account or credit card, to import without bank-specific code. The two Maybank readers stay as tested shortcuts. Every other PDF goes to a table reader, which rebuilds the statement's transaction table from where each word sits on the page and then reuses the CSV path: column detection, Match columns, and the table parser. Requirements 60–65; tasks.md task 6.
+
+### Flow
+
+```mermaid
+flowchart LR
+    PDF --> Extract["Text and word positions"]
+    Extract --> Preset{"Bank-specific reader matches and reads rows?"}
+    Preset -->|yes| Preview
+    Preset -->|no| Table["Table reader: heading, columns, rows"]
+    Table -->|no heading| Line["Line reader"]
+    Table --> Stored{"Stored layout for this heading?"}
+    Stored -->|yes| Parse["Table parser"]
+    Stored -->|no| Detect{"Columns and direction clear?"}
+    Detect -->|yes| Parse
+    Detect -->|no| Map["Match columns"] --> Parse
+    Parse --> Preview["Preview with totals check"]
+    Line --> Preview
+```
+
+### Word positions
+
+- `PdfTextExtractor` keeps returning each page's plain text, so the Maybank readers see exactly the text they see today.
+- It also returns positioned words. A `PDFTextStripper` subclass overrides `writeString(text, textPositions)` and records each word's text, left and right x, baseline y, height, and page.
+- Words are grouped into lines by baseline, within half a line height.
+
+### Table reader
+
+1. **Heading.** The first line, or pair of adjacent lines, whose words include a date name and at least one amount, debit, credit, or balance name. CSV and PDF share one vocabulary:
+
+   | Field | English (the CSV list in "Statement import", plus) | Malay |
+   |---|---|---|
+   | Date | entry date, posting date | tarikh, tarikh transaksi, tarikh urusniaga, tarikh masuk, tarikh pos |
+   | Description | transaction description | butiran, butiran urusniaga, huraian, huraian transaksi, keterangan, perihal |
+   | Amount | amount (rm), transaction amount | jumlah urusniaga, amaun |
+   | Debit | withdrawal | pengeluaran |
+   | Credit | deposit | kredit |
+   | Balance | balance, statement balance, running balance | baki, baki penyata |
+
+   A bilingual name such as "Posting Date / Tarikh Pos" is split at "/", and either half may match. "Jumlah" alone means "total" in Malay, so on its own it is not an amount name. Transaction date wins over posting and entry date.
+2. **Columns.** Each heading name defines a column band that runs from halfway to the previous heading name to halfway to the next. A word goes to the band holding its centre; amounts, which banks usually right-align, go by their right edge.
+3. **Rows.** A line with a date in the date band starts a row. A line without one adds its description-band text to the row above, across page breaks too. A line with a date but no amount is unreadable and counted. Lines before the heading are ignored. The table ends at a line that starts with a totals or closing-balance label (see "Totals check" below), or at the page footer; a repeated heading on a later page continues the table.
+4. **Output.** A `StatementTable` (the former `CsvTable`): heading names plus cells per row, with the description's lines joined by " · ". From here, `CsvHeaders.detect`, Match columns, and the table parser treat a PDF table exactly like a CSV file.
+5. **Year.** Dates without a year resolve against the statement date when the text shows one ("Statement Date", "Tarikh Penyata", or a "dd MMM yy" date near it), otherwise the latest full date in the file.
+
+### Direction rules
+
+- `AmountColumns` gains `Balance(amount, balance)` and `ChargesUnlessCredit(amount)` beside `Signed` and `Split`. `AmountCell` records the marker it carried: minus, parentheses, DR, plus, CR, or none.
+- For a PDF table with one amount column (Requirement 61): markers decide when present, including the one-kind rule, so a column where only credits carry CR becomes `ChargesUnlessCredit`. With no markers, a balance column decides. Otherwise Match columns opens.
+- CSV detection keeps PRD §8.3's rule for one signed column; the new layouts are offered on Match columns.
+
+### Match columns and Change columns
+
+- UI.md §5.2's amount choice grows from two options to four: "Separate debit/credit", "One signed column", "Amount and balance columns", and "Charges unless marked CR". The balance option adds a "Balance column" dropdown.
+- The Preview (UI.md §5.3) gains a "Change columns" text button for files read through columns. If rows were edited, it first asks "Change columns? Your edits to these rows will be lost."
+- UI.md itself is unchanged; these additions are recorded here.
+
+### Stored layouts
+
+- A new Room table, `statement_layouts`, arrives through `@AutoMigration(from = 2, to = 3)`, with the exported `3.json` committed. Columns: `id`, `kind` (`csv` or `pdf`), `signature` (the normalized heading names in order, joined with `|`), `date_column`, `description_column`, `amount_column`, `debit_column`, `credit_column`, `balance_column` (each a heading name, or null), `amount_layout`, `date_order`, `created_at`, and `last_used_at`. It is unique on (`kind`, `signature`).
+- Columns are stored by heading name rather than position, so a bank adding a column doesn't break a stored choice.
+- A layout is stored when an import is saved after Match columns or Change columns, and replaced on a later change. Discarding stores nothing.
+- No statement content is stored. The table lives in the same app-private database, which is excluded from backup.
+
+### Totals check
+
+- `StatementTotals` looks for labelled figures in English and Malay: total debit(s) or jumlah debit, total credit(s) or jumlah kredit, total withdrawals, total deposits; opening, beginning, or previous (statement) balance, balance b/f, or baki awal; closing, ending, new, or current balance, or baki akhir.
+- It compares debits with the total debit, credits with the total credit, and closing minus opening with the rows' net amount. That last comparison accepts either sign, because a card statement's balance is money owed.
+- A mismatch shows the warning with its difference, a full match shows the one-line confirmation, and finding nothing shows neither. Saving is never blocked.
+- The Maybank readers' test-only self-checks become uses of the same check.
+
+### Order and fallbacks
+
+Bank-specific readers, then a stored layout, then the table reader with automatic detection, then Match columns. The line reader runs only when no heading is found. A bank-specific reader that reads no rows passes the file on.
+
+### Testing
+
+- Synthetic PDFs drawn with columns at known positions, with invented data only, one per layout: savings with debit, credit, and balance columns; savings with one signed column and a balance; savings with unmarked amounts and a balance; a card statement with CR markers; posting and transaction dates; Malay-only headings; two-line bilingual headings; descriptions that continue across a page break.
+- Each fixture checks rows, types, dates, titles, unreadable counts, and the totals check. The Maybank fixtures keep passing unchanged.
+- Stored layouts: save, reuse without Match columns, replace, discard, and a 2 → 3 migration test against the exported schemas.
+- Performance: a 500-row positioned PDF reaches the Preview within Requirement 56.3's 5 seconds.
+- The optional real-statement test (`FT_SAMPLE_PDF`) also runs the table reader, so statements from other banks can be checked without being committed.
+
 ## Error handling
 
 | Failure | Detection | Behaviour |
@@ -496,5 +581,7 @@ Built later from `agents/claude-code.md`, which says to follow the existing Room
 ## Open questions
 
 1. **CSV import.** You download statements only as PDF. CSV import (slice 4) stays in the plan because the PRD and `agents/kiro.md` require it, and the PDF import reuses its Preview, duplicate check, and atomic save. Drop it only if you confirm.
+
+2. **Other banks for slice 6.** Which banks should the table reader be tested on first? Their real statements, shared like the Maybank ones and never committed, are the only way to confirm it reads them.
 
 The review answered the earlier questions on bank formats, PDF passwords, time zones, and picker file types; the answers are in "Decisions from the spec review" above.

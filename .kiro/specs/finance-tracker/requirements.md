@@ -6,13 +6,14 @@ Finance Tracker is a single-person, offline Android budget app. Home shows the a
 
 Sources, in order of authority: `PRD.md` v1.1, `UI.md` (approved 2026-12-09; the §9 open questions keep their drafted defaults), and `agents/kiro.md`.
 
-Decisions from the spec review on 2026-12-09 are folded in: password-protected PDFs get a password prompt (Requirement 58); Maybank savings statements, from the sample you shared, get a dedicated PDF layout (Requirement 52); the App follows the phone's clock only, with time-zone travel out of scope (Requirement 32); the file picker keeps the UI.md file types. The review on 2026-12-11 settled two slice 3 points: Maybank's notification wording is the first parser set (Requirement 59), and a captured notification is identified by its key plus its created time, so an app that reuses one notification ID for every payment still gets one row per payment (Requirements 6 and 37).
+Decisions from the spec review on 2026-12-09 are folded in: password-protected PDFs get a password prompt (Requirement 58); Maybank savings statements, from the sample you shared, get a dedicated PDF layout (Requirement 52); the App follows the phone's clock only, with time-zone travel out of scope (Requirement 32); the file picker keeps the UI.md file types. The review on 2026-12-11 settled two slice 3 points: Maybank's notification wording is the first parser set (Requirement 59), and a captured notification is identified by its key plus its created time, so an app that reuses one notification ID for every payment still gets one row per payment (Requirements 6 and 37). Also on 2026-12-11, the person asked for PDF statements from any bank, savings account or credit card, to import without bank-specific code; that is slice 6 (Requirements 60–65).
 
 How this document is organised:
 
 - **Requirements 1–40** map one-to-one to the PRD acceptance rules (§8.1–§8.5) and the §12 edge cases, as `agents/kiro.md` asks.
 - **Requirements 41–57** cover PRD and UI.md rules that have no acceptance line of their own (filter, form, detail, categories, formatting, import mapping and preview, duplicates, privacy, performance, accessibility). Without them, tasks for those rules would trace to nothing.
 - **Requirements 58 and 59** come from the spec reviews (password-protected PDFs; Maybank notifications first).
+- **Requirements 60–65** come from the request on 2026-12-11 to import any bank's savings or credit card statements (slice 6).
 - Requirements for slice 3 (notification capture) are written in full so the slice 3 tests can be checked against them. They are implemented later from `agents/claude-code.md`.
 
 ## Glossary
@@ -33,6 +34,9 @@ How this document is organised:
 - **Needs review**: the local queue of notifications that had no single clear amount or no direction (slice 3).
 - **Created time**: the timestamp the payment app sets on a notification (Android `Notification.when`), shown next to it in the notification shade.
 - **Post time**: when Android received the latest version of a notification (`StatusBarNotification.postTime`). It changes every time the app updates the notification.
+- **Bank-specific reader**: a PDF reader written for one bank's layout: Maybank savings (Requirement 52.2) and Maybank credit card (Requirement 52.8).
+- **Table reader**: the reader that rebuilds any statement's transaction table from the position of each word on the page (slice 6).
+- **Stored layout**: the person's column choices for one statement heading, kept on the phone and reused for later files with the same heading.
 
 ## Traceability
 
@@ -72,6 +76,7 @@ How this document is organised:
 | 57 | PRD §13 accessibility and contrast; UI.md §1 | 1, 2, 4 |
 | 58 | Spec review decision 2026-12-09 (password-protected PDFs) | 5 |
 | 59 | PRD §15 Q5, answered in the review on 2026-12-11 (Maybank first) | 3 |
+| 60–65 | Request on 2026-12-11: import any bank's savings or credit card statement; PRD §8.3 | 6 |
 
 PRD §16 success criteria are covered by Requirements 1, 5, 22, 25, 41.3, 43.2, and 47.3.
 
@@ -813,3 +818,92 @@ Source: PRD §15 Q5, answered in the review on 2026-12-11. Slice 3.
 2. THE parser SHALL read amounts written with the RM marker, such as "RM 12.50", and SHALL NOT read account digits (such as "account ending 0000"), references (such as "REF: 123456789Q"), or phone numbers as amounts.
 3. WHEN a Maybank notification says "You’ve transferred RM {amount} to {counterparty}", THE Capture service SHALL record it as money out, titled with the counterparty.
 4. WHEN the counterparty is the person's own account ("your own account ending {digits}"), THE Capture service SHALL title the row "Own account ending {digits}".
+
+### Requirement 60: PDF statements from any bank are read as a table
+
+Source: the person's request on 2026-12-11 to import any bank's savings or credit card statement; PRD §8.3 PDF expectations. Slice 6.
+
+**User Story:** As the person, I want to import PDF statements from any bank, savings account or credit card, so that I'm not limited to the banks the App already knows.
+
+#### Acceptance Criteria
+
+1. WHEN no bank-specific reader recognises a PDF with a text layer, THE Importer SHALL find the transaction table's heading row from the position of each word on the page, using the column names in Requirement 49.1 plus their Malay equivalents (for example Tarikh, Butiran, Huraian, Keterangan, Debit, Kredit, Pengeluaran, Amaun, and Baki).
+2. THE Importer SHALL accept a heading written over two lines or in two languages, such as "Posting Date / Tarikh Pos".
+3. THE Importer SHALL split each row into the heading's columns by the position of its words.
+4. WHEN a line has description text but no date in the date column, THE Importer SHALL add that text to the row above, including at the top of the next page.
+5. WHEN the heading repeats on later pages, THE Importer SHALL continue the same table, and SHALL NOT read the repeated heading, page headers, or page footers as rows.
+6. WHEN the table has both a transaction date column and a posting date column, THE Importer SHALL date rows by the transaction date.
+7. THE Importer SHALL take the year for dates written without one from the statement date when the file shows one, and otherwise from the latest full date in the file.
+8. IF no heading row is found, THEN THE Importer SHALL fall back to the line reader (design.md, `GenericLineLayout`).
+
+### Requirement 61: Money in or out, whatever the bank
+
+Source: request on 2026-12-11; PRD §8.3. Slice 6.
+
+**User Story:** As the person, I want charges, payments, and deposits typed correctly from any bank's statement, so that my totals are right.
+
+#### Acceptance Criteria
+
+1. WHEN the table has separate debit and credit columns (or withdrawal and deposit columns), THE Importer SHALL make debits expenses and credits income.
+2. WHEN an amount in a single amount column carries a minus sign, parentheses, or a DR marker, THE Importer SHALL make it an expense.
+3. WHEN an amount in a single amount column carries a plus sign or a CR marker, THE Importer SHALL make it income.
+4. WHEN only one kind of marker appears in that column, THE Importer SHALL treat unmarked amounts as the opposite kind, so on a card statement where only credits are marked CR, unmarked amounts are charges.
+5. WHEN both kinds of marker appear in that column, THE Importer SHALL count each unmarked amount as unreadable.
+6. WHEN the amounts carry no markers and the table has a balance column, THE Importer SHALL decide each row from the change in the balance, and SHALL count a row as unreadable when that change doesn't equal its amount.
+7. IF none of these rules settles the direction, THEN THE App SHALL ask on Match columns (Requirement 62) and SHALL NOT guess.
+8. CSV files SHALL keep the automatic rules in Requirements 11 and 49.2, and Match columns SHALL offer them the same amount layouts as PDFs (Requirement 62.2).
+
+### Requirement 62: Match columns for PDF statements
+
+Source: request on 2026-12-11; PRD §8.3 ("When the mapping is ambiguous, the person assigns columns on a mapping screen before preview"). Slice 6.
+
+**User Story:** As the person, I want to tell the App which column is which when it can't work out a statement, so that an unfamiliar bank still imports.
+
+#### Acceptance Criteria
+
+1. WHEN the Importer can't find a PDF table's date, description, and amount columns, or Requirement 61 can't settle the direction, THE App SHALL open Match columns with a sample of the table, as it does for CSV (Requirement 49.3).
+2. THE Match columns screen SHALL offer four amount layouts: separate debit and credit columns; one column with signs or DR/CR markers; one amount column plus a balance column; and one column where amounts are charges unless marked CR.
+3. WHEN the person picks the amount-and-balance layout, THE Match columns screen SHALL ask for the balance column.
+4. THE Preview SHALL offer Change columns for any file read through its columns (a CSV file, or a PDF read by the table reader), which reopens Match columns with the current choices.
+5. WHEN the person has edited rows in the Preview and taps Change columns, THE App SHALL ask "Change columns? Your edits to these rows will be lost." before rebuilding the rows.
+
+### Requirement 63: The App remembers each bank's layout
+
+Source: request on 2026-12-11. Slice 6.
+
+**User Story:** As the person, I want to match a bank's columns only once, so that its next statements import without questions.
+
+#### Acceptance Criteria
+
+1. WHEN the person saves an import after choosing columns on Match columns, THE App SHALL store that statement layout on the phone: the heading's column names, the column chosen for each field, the amount layout, and the date format.
+2. WHEN a later file's heading matches a stored layout, THE Importer SHALL apply the stored choices without opening Match columns.
+3. WHEN the person changes columns for such a file and saves, THE App SHALL replace the stored layout.
+4. THE stored layout SHALL hold no statement content: no amounts, descriptions, names, account numbers, or file names.
+5. WHEN the person discards an import, THE App SHALL NOT store or change a layout.
+6. THE App SHALL store and apply layouts for CSV files as well as PDFs.
+
+### Requirement 64: The Preview checks the statement's totals
+
+Source: request on 2026-12-11; the totals self-checks used in the Maybank reader tests. Slice 6.
+
+**User Story:** As the person, I want to know before saving whether the rows add up to what the statement says, so that a misread statement doesn't slip into my ledger.
+
+#### Acceptance Criteria
+
+1. WHEN the statement prints its total debits and total credits, THE Preview SHALL compare them with the sums of all parsed rows, checked or not.
+2. WHEN the statement prints an opening and a closing balance (or a previous and a new balance on a card statement), THE Preview SHALL compare their difference with the net amount of all parsed rows.
+3. IF a comparison doesn't match, THEN THE Preview SHALL show "These rows don't add up to the statement's totals. Check for missing or misread rows." with the size of the difference, and SHALL still allow saving.
+4. WHEN every comparison matches, THE Preview SHALL show "Matches the statement's totals."
+5. WHEN the statement prints no totals the App can read, THE Preview SHALL show neither message.
+
+### Requirement 65: The order the readers are tried in
+
+Source: request on 2026-12-11; Requirements 52 and 60–63. Slice 6.
+
+**User Story:** As the person, I want the most precise reader used first, with a fallback when it fails, so that every statement gets its best reading.
+
+#### Acceptance Criteria
+
+1. THE Importer SHALL try, in order: the bank-specific readers, a stored layout whose heading matches, the table reader, and the line reader.
+2. WHEN a bank-specific reader recognises a file but reads no rows, THE Importer SHALL pass the file to the next reader.
+3. THE table reader SHALL keep a 500-row statement's Preview within the 5 seconds of Requirement 56.3.
