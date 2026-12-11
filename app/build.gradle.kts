@@ -129,7 +129,7 @@ androidComponents {
             allowedPermissions.set(
                 variant.applicationId.map { listOf("$it.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION") }
             )
-            allowNotificationListener.set(false)
+            allowNotificationListener.set(true)
             report.set(layout.buildDirectory.file("reports/manifest-permissions/${variant.name}.txt"))
         }
         verifyManifestPermissions.configure { dependsOn(verify) }

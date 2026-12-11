@@ -6,7 +6,11 @@ import com.normans.financetracker.core.time.TimeSource
 import com.normans.financetracker.data.CategoryRepository
 import com.normans.financetracker.data.ImportRepository
 import com.normans.financetracker.data.LedgerRepository
+import com.normans.financetracker.data.ReviewRepository
 import com.normans.financetracker.data.SettingsRepository
+import com.normans.financetracker.notification.CaptureProcessor
+import com.normans.financetracker.notification.NotificationAccess
+import com.normans.financetracker.notification.SystemNotificationAccess
 import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.SeedDefaults
 import com.normans.financetracker.statement.pdf.AndroidPdfOpener
@@ -24,6 +28,13 @@ class AppContainer(
     val settings = SettingsRepository(db)
     val categories = CategoryRepository(db)
     val imports = ImportRepository(db, time)
+    val reviews = ReviewRepository(db, time)
+
+    /** Parses notifications delivered to [com.normans.financetracker.notification.PaymentNotificationListener] (slice 3). */
+    val capture = CaptureProcessor(db, settings, time)
+
+    /** Whether system notification access is on; tests replace this. */
+    var notificationAccess: NotificationAccess = SystemNotificationAccess(context.applicationContext)
 
     /** Reads text-layer PDF statements on the device, asking for a password when needed (slice 5). */
     val pdfOpener: PdfStatementOpener = AndroidPdfOpener(context.applicationContext, settings, time)
