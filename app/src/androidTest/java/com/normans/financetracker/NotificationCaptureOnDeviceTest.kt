@@ -122,6 +122,23 @@ class NotificationCaptureOnDeviceTest {
         assertTrue(rows.single().sourceApp.isNotBlank())
     }
 
+    /** AT-3.9: once the person revokes access, the system stops delivering and nothing new is created. */
+    @Test fun nothingIsCapturedAfterNotificationAccessIsRevoked() {
+        postUntilCaptured("Payment of RM 2.20 succeeded", 220)
+        assertEquals(1, capturedRows().size)
+
+        shell("cmd notification disallow_listener $service")
+        assertTrue(
+            "access should be revoked",
+            waitUntil(10_000) { context.packageName !in NotificationManagerCompat.getEnabledListenerPackages(context) },
+        )
+        Thread.sleep(2_000)
+        post("at39-after", "Payment of RM 9.90 succeeded")
+        Thread.sleep(6_000)
+
+        assertEquals("the saved row stays and no new row appears", listOf(220L), capturedRows().map { it.amountMinor })
+    }
+
     @Test fun aNotificationPostedInAirplaneModeStillRegisters() {
         shell("cmd connectivity airplane-mode enable")
         assertTrue("airplane mode should be on", waitUntil(10_000) { airplaneOn() })

@@ -96,23 +96,23 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Report the PRD acceptance lines met: §8.4 bullets 1–5 (display name, JPY, theme, force-quit, no sign-in, sync, or cloud backup) and the §8.4 formatting examples; §12 "Low storage while saving" (settings).
     - _Requirements: 16, 17, 18, 19, 20, 33.4, 44, 45, 46_
 
-- [ ] 3. Slice 3: Notification capture (implement from `agents/claude-code.md`)
-  - Not implemented in this session: no `NotificationListenerService`, no listener manifest entry, and no notification-access request. The rules and tests below are the contract for that later session. Use fake notification payloads, never a live bank app.
-  - [ ] 3.1 Listener service and parser (implement from `agents/claude-code.md`)
+- [x] 3. Slice 3: Notification capture (implement from `agents/claude-code.md`)
+  - Implemented. Fake notification payloads only, never a live bank app. Parser wording lives in `ProviderRegistry` as data, so another provider is one more rule.
+  - [x] 3.1 Listener service and parser (implement from `agents/claude-code.md`)
     - A `NotificationListenerService` that acts only while capture is on, access is granted, and at least one app is selected; reads title and body for selected packages only; and parses on the device.
     - One amount plus a direction writes one transaction at once: paid, sent, spent, deducted, or successful payment means expense; received, refund, credited, or incoming means income. Title is the merchant or counterparty, otherwise the app name; time is the post time; category empty; `source = notification`.
     - The same notification key and created time (`Notification.when`), or the same app, amount, and normalized title within two minutes, updates the existing row instead of inserting one. The same key with a different created time is a new payment (review decision 2026-12-11). No backfill of notifications posted while the listener was not running.
     - First parser set: Maybank (review decision 2026-12-11), built from the two samples in design.md, "Slice 3 handoff": "You’ve transferred RM … to …" is money out, titled with the counterparty, and a transfer to the person's own account is titled "Own account ending {digits}".
     - _Requirements: 5, 6, 9.1, 21, 23, 37, 38, 40, 59_
-  - [ ] 3.2 Needs review queue (implement from `agents/claude-code.md`)
+  - [x] 3.2 Needs review queue (implement from `agents/claude-code.md`)
     - `review_items` table through `@AutoMigration(from = 1, to = 2)`; no amount, several amounts, or no direction creates an item and leaves the balance unchanged.
     - Needs review screen (UI.md §7) with reason chips, Save… through `TransactionForm` with amount chips, Dismiss with Undo, raw text deleted on save or dismiss, and items older than 30 days deleted without ledger writes. Home banner when the count is above 0.
     - _Requirements: 7, 35, 36_
-  - [ ] 3.3 Settings additions, Android only (implement from `agents/claude-code.md`)
+  - [x] 3.3 Settings additions, Android only (implement from `agents/claude-code.md`)
     - Payment capture section (UI.md §6): explanation, notification-access row opening `ACTION_NOTIFICATION_LISTENER_SETTINGS`, Capture switch (default off, disabled until access is granted), Payment apps screen (installed launchable apps; empty selection captures nothing), the review count, and the access-revoked banner.
     - Update `verifyManifestPermissions` to allow the listener service only. Still no `INTERNET`, SMS, bank API, or cloud parsing.
     - _Requirements: 8, 39, 55.1, 55.5_
-  - [ ] 3.4 Acceptance tests (implement from `agents/claude-code.md`)
+  - [x] 3.4 Acceptance tests (implement from `agents/claude-code.md`)
     - AT-3.1 (PRD §8.2 bullet 1): with capture on and one app selected, "Payment of RM 12.50 succeeded" from that app, posted while the app is in the background, creates exactly one expense of 1250 minor units with `source = notification`, the app as `source_app`, no category, and the post time; the Home balance includes it.
     - AT-3.2 (§8.2 bullet 2): posting the same notification again (same key and created time) leaves one row.
     - AT-3.3 (PRD §10): same app, amount, and normalized title with a different key 119 s later updates the row; at 121 s it inserts a new one.
@@ -131,7 +131,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - AT-3.16 (Maybank own-account transfer, Requirement 59): with capture on and the Maybank app selected, "Maybank2u: Transfer" / "You’ve transferred RM 12.50 to your own account ending 0000. Did not perform this…" creates one expense of 1250 minor units titled "Own account ending 0000"; "0000" is not read as an amount.
     - AT-3.17 (Maybank Scan & Pay, Requirement 59): "Maybank2u: Scan & Pay" / "You’ve transferred RM 25.00 to AHMAD BIN ALI. REF: 123456789Q." creates one expense of 2500 minor units titled "AHMAD BIN ALI"; the REF is not read as an amount.
     - _Requirements: 5, 6, 7, 8, 9.1, 21, 23, 35, 36, 37, 38, 39, 40, 55.3, 59_
-  - [ ] 3.5 Checkpoint: slice 3
+  - [x] 3.5 Checkpoint: slice 3
     - Walk through each PRD §8.2 acceptance bullet and point to the test that proves it, as `agents/claude-code.md` requires. Bullet 6 (iOS) is not applicable to this Android-only project.
     - _Requirements: 5, 6, 7, 8, 9, 10, 21, 23, 35, 36, 37, 38, 39, 40, 59_
 

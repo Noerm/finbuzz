@@ -100,6 +100,17 @@ class PaymentNotificationListenerTest {
         assertEquals(1, rowCount())
     }
 
+    @Test fun at311_aNotificationPostedWhileCaptureWasOffIsNotCreatedWhenItTurnsOn() {
+        runBlocking { container.settings.setCaptureEnabled(false) }
+        service.onNotificationPosted(sbn("pay.example.app", "Pay", body))
+        Thread.sleep(300)
+        runBlocking { container.settings.setCaptureEnabled(true) }
+        service.onListenerConnected() // reconnecting must not replay what was missed
+        Thread.sleep(300)
+        assertEquals(0, rowCount())
+        assertTrue(reviewItems().isEmpty())
+    }
+
     @Test fun at314_nothingLoggedContainsTheAmountTitleOrText() {
         service.onNotificationPosted(sbn("pay.example.app", "Pay", body, id = 1))
         service.onNotificationPosted(sbn("pay.example.app", "Pay", "Paid RM 1.00 to Kedai Lain. Balance RM 9.00", whenMillis = 2_000L, id = 2))

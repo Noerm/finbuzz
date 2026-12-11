@@ -135,14 +135,6 @@ class CaptureProcessorTest {
         assertEquals(CaptureResult.Ignored, processor.process(note("Paid RM 5.00 to Shop")))
     }
 
-    @Test fun at311_notificationFromWhileCaptureWasOffIsNotCreatedLater() = runTest {
-        settings.setCaptureEnabled(false)
-        processor.process(note("Paid RM 5.00 to Shop"))
-        settings.setCaptureEnabled(true)
-        // Nothing replays what was missed; only a new delivery can create a row.
-        assertEquals(0, t.db.transactions().count())
-    }
-
     @Test fun at310_updateWithLaterPostTimeMovesTheRow() = runTest {
         processor.process(note("Paid RM 5.00 to Shop"))
         val later = base.plusSeconds(30)
