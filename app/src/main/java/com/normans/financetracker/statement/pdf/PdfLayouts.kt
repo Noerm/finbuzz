@@ -29,8 +29,11 @@ interface PdfLayout {
 }
 
 object PdfStatementParser {
+    /** Readers built for one bank's statements; the import tries them first (Requirement 65). */
+    val bankLayouts: List<PdfLayout> = listOf(MaybankSavingsLayout, MaybankCardLayout)
+
     /** Bank layouts first; the generic line layout catches everything else. */
-    val layouts: List<PdfLayout> = listOf(MaybankSavingsLayout, MaybankCardLayout, GenericLineLayout)
+    val layouts: List<PdfLayout> = bankLayouts + GenericLineLayout
 
     fun parse(pages: List<String>, ctx: PdfParseContext): ParsedStatement =
         layouts.first { it.matches(pages) }.parse(pages, ctx)
@@ -182,16 +185,6 @@ object MaybankSavingsLayout : PdfLayout {
         val place = details.firstOrNull { isLocation(it) }?.let(::placeName)?.takeIf { it.isNotEmpty() && it.any(Char::isLetter) }
         return if (place != null) "$type · $place" else type
     }
-
-    data class Totals(val beginning: Long?, val ending: Long?, val totalCredit: Long?, val totalDebit: Long?)
-
-    /** The statement's own figures, for the totals self-check in tests (design.md). */
-    fun statementTotals(pages: List<String>, decimals: Int): Totals {
-        val text = pages.joinToString("\n")
-        fun find(label: String): Long? = Regex("""$label\s*:?\s*(\d{1,3}(?:,\d{3})*\.\d{2})""", RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.get(1)?.let { AmountParsing.toMinor(BigDecimal(it.replace(",", "")), decimals) }
-        return Totals(find("BEGINNING BALANCE"), find("ENDING BALANCE"), find("TOTAL CREDIT"), find("TOTAL DEBIT"))
-    }
 }
 
 /**
@@ -268,23 +261,6 @@ object MaybankCardLayout : PdfLayout {
         val words = description.split(' ')
         val title = if (words.size > 1 && words.last() in COUNTRY_CODES) words.dropLast(1).joinToString(" ") else description
         return title.ifEmpty { TableParser.NO_DESCRIPTION }
-    }
-
-    data class Totals(val previous: Long?, val totalCredit: Long?, val totalDebit: Long?, val subTotal: Long?)
-
-    /** The statement's own figures, for the totals self-check in tests (design.md). */
-    fun statementTotals(pages: List<String>, decimals: Int): Totals {
-        val text = pages.joinToString("\n")
-        val amount = """(\d{1,3}(?:,\d{3})*\.\d{2})"""
-        fun find(pattern: String): Long? = Regex(pattern + amount, RegexOption.IGNORE_CASE).find(text)
-            ?.groupValues?.get(1)?.let { AmountParsing.toMinor(BigDecimal(it.replace(",", "")), decimals) }
-        return Totals(
-            previous = find("""YOUR PREVIOUS STATEMENT BALANCE\s*"""),
-            // The amount follows a Malay caption line, e.g. "(JUMLAH KREDIT)".
-            totalCredit = find("""TOTAL CREDIT THIS MONTH[\s\S]{0,60}?"""),
-            totalDebit = find("""TOTAL DEBIT THIS MONTH[\s\S]{0,60}?"""),
-            subTotal = find("""SUB TOTAL/JUMLAH\s*"""),
-        )
     }
 }
 

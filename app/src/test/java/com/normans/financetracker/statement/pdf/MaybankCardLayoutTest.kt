@@ -56,16 +56,6 @@ class MaybankCardLayoutTest {
         assertEquals(listOf(LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 2)), s.rows.map { it.date })
     }
 
-    @Test fun parsedSumsMatchTheStatementTotals() {
-        val s = PdfStatementParser.parse(pages, ctx)
-        val totals = MaybankCardLayout.statementTotals(pages, 2)
-        val credit = s.rows.filter { it.type == TxType.INCOME }.sumOf { it.amountMinor }
-        val debit = s.rows.filter { it.type == TxType.EXPENSE }.sumOf { it.amountMinor }
-        assertEquals(totals.totalCredit, credit)
-        assertEquals(totals.totalDebit, debit)
-        assertEquals(totals.subTotal, totals.previous!! + debit - credit)
-    }
-
     @Test fun zeroAmountRowsAreDroppedWithoutBeingCounted() {
         val rows = MaybankCardFixture.rows + MaybankCardFixture.Row("07/11", "07/11", "ADJUSTMENT", "0.00", false, "ADJUSTMENT")
         val s = PdfStatementParser.parse(MaybankCardFixture.pageTexts(rowsOverride = rows), ctx)

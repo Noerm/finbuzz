@@ -34,16 +34,6 @@ class PdfLayoutTest {
         assertEquals(LocalDate.of(2026, 3, 2), s.rows.first().date)
     }
 
-    @Test fun parsedSumsMatchTheStatementTotals() {
-        val s = PdfStatementParser.parse(pages, ctx)
-        val totals = MaybankSavingsLayout.statementTotals(pages, 2)
-        val credit = s.rows.filter { it.type == TxType.INCOME }.sumOf { it.amountMinor }
-        val debit = s.rows.filter { it.type == TxType.EXPENSE }.sumOf { it.amountMinor }
-        assertEquals(totals.totalCredit, credit)
-        assertEquals(totals.totalDebit, debit)
-        assertEquals(totals.ending, totals.beginning!! + credit - debit)
-    }
-
     @Test fun balancesAndTotalsNeverBecomeRows() {
         val s = PdfStatementParser.parse(pages, ctx)
         assertTrue(s.rows.none { it.description.contains("BALANCE") || it.description.contains("TOTAL") })

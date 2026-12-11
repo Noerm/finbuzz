@@ -18,10 +18,14 @@ import com.normans.financetracker.data.ImportRepository
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.TestDb
 import com.normans.financetracker.domain.TxType
+import com.normans.financetracker.statement.ColumnImport
 import com.normans.financetracker.statement.DateOrder
 import com.normans.financetracker.statement.StatementError
 import com.normans.financetracker.statement.StatementFile
 import com.normans.financetracker.statement.StatementKind
+import com.normans.financetracker.statement.StatementKinds
+import com.normans.financetracker.statement.StatementTotals
+import com.normans.financetracker.statement.TotalsCheck
 import com.normans.financetracker.ui.TestTheme
 import com.normans.financetracker.ui.statement.ImportEvent
 import com.normans.financetracker.ui.statement.ImportResultSheet
@@ -78,9 +82,26 @@ class PdfImportTest {
         val ctx = PdfParseContext("s.pdf", CurrencyCatalog.get("MYR"), LocalDate.of(2026, 12, 9), DateOrder.DMY)
         val s = PdfStatementParser.parse(x.pages, ctx)
         assertEquals(MaybankFixture.rows.map { it.expectedTitle }, s.rows.map { it.description })
-        val totals = MaybankSavingsLayout.statementTotals(x.pages, 2)
-        assertEquals(totals.totalCredit, s.rows.filter { it.type == TxType.INCOME }.sumOf { it.amountMinor })
-        assertEquals(totals.totalDebit, s.rows.filter { it.type == TxType.EXPENSE }.sumOf { it.amountMinor })
+    }
+
+    /** The Maybank readers' self-check is the Preview's totals check (Requirement 64). */
+    @Test fun maybankStatementsAddUpToTheirPrintedTotals() = runBlocking {
+        val ctx = PdfParseContext("s.pdf", CurrencyCatalog.get("MYR"), LocalDate.of(2026, 12, 11), DateOrder.DMY)
+        for ((texts, card) in listOf(MaybankFixture.pageTexts() to false, MaybankCardFixture.pageTexts() to true)) {
+            val doc = (PdfTextExtractor.extract(context, PdfFixtures.textPdf(context, texts), null) as PdfExtraction.Pages).document
+            val s = (PdfReaders.read(doc, ctx) as PdfReading.Rows).statement
+            val printed = StatementTotals.find(doc, 2, card)
+            assertEquals(s.rows.filter { it.type == TxType.EXPENSE }.sumOf { it.amountMinor }, printed.debit)
+            assertEquals(s.rows.filter { it.type == TxType.INCOME }.sumOf { it.amountMinor }, printed.credit)
+            assertEquals(TotalsCheck.Matches, StatementTotals.check(printed, s.rows))
+        }
+        val savings = StatementTotals.find(
+            (PdfTextExtractor.extract(context, PdfFixtures.textPdf(context, MaybankFixture.pageTexts()), null) as PdfExtraction.Pages).document,
+            2,
+            card = false,
+        )
+        assertEquals(500_000L, savings.opening)
+        assertEquals(MaybankFixture.ending.movePointRight(2).toLong(), savings.closing)
     }
 
     @Test fun scannedPdfHasNoTextLayerAndCreatesNothing() {
@@ -186,25 +207,22 @@ class PdfImportTest {
         val bytes = File(path!!).readBytes()
         val x = PdfTextExtractor.extract(context, bytes, System.getenv("FT_SAMPLE_PDF_PASSWORD"))
         assertTrue("could not open the sample: $x", x is PdfExtraction.Pages)
-        val pages = (x as PdfExtraction.Pages).pages
+        val doc = (x as PdfExtraction.Pages).document
         val ctx = PdfParseContext("sample.pdf", CurrencyCatalog.get("MYR"), LocalDate.now(), DateOrder.DMY)
-        val s = PdfStatementParser.parse(pages, ctx)
-        val credit = s.rows.filter { it.type == TxType.INCOME }.sumOf { it.amountMinor }
-        val debit = s.rows.filter { it.type == TxType.EXPENSE }.sumOf { it.amountMinor }
-        println("real statement: ${s.rows.size} rows, ${s.unreadable} unreadable")
-        when {
-            MaybankSavingsLayout.matches(pages) -> {
-                val totals = MaybankSavingsLayout.statementTotals(pages, 2)
-                assertEquals("total credit", totals.totalCredit, credit)
-                assertEquals("total debit", totals.totalDebit, debit)
-                assertEquals(0, s.unreadable)
+        // The same readers, in the same order, as the import (Requirement 65); any bank's statement.
+        val s = when (val r = PdfReaders.read(doc, ctx)) {
+            is PdfReading.Rows -> r.statement
+            is PdfReading.Table -> {
+                println("table reader: ${r.read.table.header} with ${r.read.table.rows.size} rows")
+                val mapping = ColumnImport.automatic(r.source, ColumnImport.detect(r.source, DateOrder.DMY))
+                    ?: throw AssertionError("Match columns would ask for ${r.read.table.header}")
+                ColumnImport.parse(r.source, mapping, "sample.pdf", CurrencyCatalog.get("MYR"), '.', LocalDate.now())
             }
-            MaybankCardLayout.matches(pages) -> {
-                val totals = MaybankCardLayout.statementTotals(pages, 2)
-                assertEquals("total credit", totals.totalCredit, credit)
-                assertEquals("total debit", totals.totalDebit, debit)
-            }
-            else -> throw AssertionError("sample is not a Maybank savings or credit card statement")
         }
+        val card = StatementKinds.isCardStatement(doc.text)
+        val printed = StatementTotals.find(doc, 2, card)
+        println("real statement: ${s.rows.size} rows, ${s.unreadable} unreadable, printed totals $printed")
+        assertTrue("no rows read", s.rows.isNotEmpty())
+        assertEquals(TotalsCheck.Matches, StatementTotals.check(printed, s.rows))
     }
 }

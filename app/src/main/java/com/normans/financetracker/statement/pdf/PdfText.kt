@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.text.Normalizer
 import kotlin.coroutines.coroutineContext
 
 sealed interface PdfExtraction {
@@ -29,7 +30,8 @@ sealed interface PdfExtraction {
 
 /**
  * Writes the same text as [PDFTextStripper] and also records where each word sits (design.md,
- * "Word positions"). PDFBox calls [writeString] once per word, between word separators.
+ * "Word positions"). PDFBox calls [writeString] once per run between the gaps it detects; a run
+ * can hold spaces that the PDF itself drew, so each run is split at its spaces here.
  */
 private class PositionStripper : PDFTextStripper() {
     val words = mutableListOf<PdfWord>()
@@ -39,19 +41,33 @@ private class PositionStripper : PDFTextStripper() {
     }
 
     override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
-        if (!text.isNullOrBlank() && !textPositions.isNullOrEmpty()) {
-            val first = textPositions.first()
-            val last = textPositions.last()
-            words += PdfWord(
-                text = text,
-                x0 = first.xDirAdj,
-                x1 = last.xDirAdj + last.widthDirAdj,
-                y = first.yDirAdj,
-                height = textPositions.maxOf { it.heightDir },
-                page = currentPageNo,
-            )
+        if (!textPositions.isNullOrEmpty()) {
+            var start = -1
+            for (i in textPositions.indices) {
+                val blank = textPositions[i].unicode.isNullOrBlank()
+                if (!blank && start < 0) start = i
+                if (start >= 0 && (blank || i == textPositions.lastIndex)) {
+                    add(textPositions.subList(start, if (blank) i else i + 1))
+                    start = -1
+                }
+            }
         }
         super.writeString(text, textPositions)
+    }
+
+    private fun add(positions: List<TextPosition>) {
+        val first = positions.first()
+        val last = positions.last()
+        // NFKC turns ligatures such as "ﬁ" back into letters, as PDFTextStripper does for its text.
+        val text = Normalizer.normalize(positions.joinToString("") { it.unicode }, Normalizer.Form.NFKC)
+        words += PdfWord(
+            text = text,
+            x0 = first.xDirAdj,
+            x1 = last.xDirAdj + last.widthDirAdj,
+            y = first.yDirAdj,
+            height = positions.maxOf { it.heightDir },
+            page = currentPageNo,
+        )
     }
 }
 
