@@ -49,6 +49,7 @@ private fun rememberCallbacks(vm: TransactionFormViewModel, onCancel: () -> Unit
         onNote = vm::setNote,
         onSave = { vm.save(currency) },
         onCancel = onCancel,
+        onAmountChip = { vm.pickAmount(it, currency) },
     )
 }
 
@@ -146,6 +147,68 @@ fun EditScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.form_edit_title)) },
+                navigationIcon = {
+                    IconButton(onClick = leave) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (state.loaded) {
+            TransactionForm(
+                state = state,
+                categories = categories,
+                callbacks = rememberCallbacks(vm, leave),
+                modifier = Modifier
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(16.dp),
+            )
+        }
+    }
+
+    if (confirmDiscard) {
+        DiscardDraftDialog(
+            onDiscard = {
+                confirmDiscard = false
+                onBack()
+            },
+            onKeepEditing = { confirmDiscard = false },
+        )
+    }
+}
+
+/** Needs review → Save…: the same form, prefilled from the notification (UI.md §7). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SaveFromNotificationScreen(
+    vm: TransactionFormViewModel,
+    onSaved: (TransactionEntity) -> Unit,
+    onSaveFailed: (storageFull: Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val categories by vm.categoryChoices.collectAsStateWithLifecycle()
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(vm) {
+        vm.events.collect { event ->
+            when (event) {
+                is FormEvent.Saved -> onSaved(event.transaction)
+                is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
+                is FormEvent.Updated -> Unit
+            }
+        }
+    }
+    val leave = { if (state.fields.touched) confirmDiscard = true else onBack() }
+    BackHandler(enabled = state.fields.touched) { confirmDiscard = true }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.review_save_title)) },
                 navigationIcon = {
                     IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))

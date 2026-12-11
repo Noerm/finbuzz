@@ -234,6 +234,67 @@
     <string name="result_month_chip">%1$s · %2$d</string>
     <string name="result_done">Done</string>
 
+    <!-- Payment capture (UI.md §6, Android only) -->
+    <string name="settings_section_capture">Payment capture</string>
+    <string name="capture_explainer">Reads payment notifications on this phone and saves them in the local database. Nothing leaves your phone.</string>
+    <string name="capture_access">Notification access</string>
+    <string name="capture_access_on">On</string>
+    <string name="capture_access_off">Off</string>
+    <string name="capture_allow_access">Allow access</string>
+    <string name="capture_switch">Capture payments</string>
+    <string name="capture_helper_need_access">Allow notification access first.</string>
+    <string name="capture_helper_no_apps">Nothing is watched until you choose at least one app.</string>
+    <string name="capture_helper_off">Capture is off. Saved transactions are kept.</string>
+    <string name="capture_apps">Payment apps</string>
+    <string name="capture_apps_none">None selected</string>
+    <plurals name="capture_apps_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="capture_review">Needs review</string>
+    <plurals name="capture_review_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="capture_revoked">Notification access is off, so capture has stopped. Saved transactions are kept.</string>
+    <string name="capture_turn_on_again">Turn on again</string>
+    <string name="capture_settings_unavailable">Couldn\'t open the system settings.</string>
+
+    <!-- Payment apps (UI.md §6.2) -->
+    <string name="apps_title">Payment apps</string>
+    <string name="apps_search">Search apps</string>
+    <string name="apps_no_match">No apps match \'%1$s\'</string>
+    <string name="apps_hint">Select at least one app to start capturing.</string>
+    <string name="apps_loading">Loading apps</string>
+    <string name="apps_select">Watch %1$s</string>
+
+    <!-- Needs review (UI.md §7) -->
+    <string name="review_title">Needs review</string>
+    <string name="review_intro">These notifications didn\'t have one clear amount. They don\'t affect your balance. Items are removed after 30 days.</string>
+    <string name="review_reason_no_amount">No amount found</string>
+    <string name="review_reason_multiple">%1$d amounts found</string>
+    <string name="review_reason_direction">Direction unclear</string>
+    <string name="review_card_header">%1$s · %2$s</string>
+    <string name="review_removed_today">Removed today</string>
+    <plurals name="review_removed_in">
+        <item quantity="one">Removed in %1$d day</item>
+        <item quantity="other">Removed in %1$d days</item>
+    </plurals>
+    <string name="review_dismiss">Dismiss</string>
+    <string name="review_save">Save…</string>
+    <string name="review_dismissed">Dismissed</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_saved">Saved to %1$s</string>
+    <string name="review_empty">Nothing to review. Notifications without one clear amount will appear here.</string>
+    <string name="review_load_error">Couldn\'t load items.</string>
+    <string name="review_try_again">Try again</string>
+    <string name="review_save_title">Save from notification</string>
+    <string name="review_amount_chips">Amounts in the notification</string>
+    <plurals name="home_review_banner">
+        <item quantity="one">%1$d notification needs review</item>
+        <item quantity="other">%1$d notifications need review</item>
+    </plurals>
+
     <!-- Corrupt database (UI.md §2) -->
     <string name="corrupt_title">Finance Tracker can\'t open its data.</string>
     <string name="corrupt_body">Your data file was left untouched. Reinstalling the app will delete it.</string>

@@ -58,6 +58,7 @@ data class FormCallbacks(
     val onNote: (String) -> Unit,
     val onSave: () -> Unit,
     val onCancel: () -> Unit,
+    val onAmountChip: (Long) -> Unit = {},
 )
 
 /** The shared transaction form (UI.md §5). Validation messages appear only after Save. */
@@ -83,6 +84,20 @@ fun TransactionForm(
                     onClick = { callbacks.onType(type) },
                     shape = SegmentedButtonDefaults.itemShape(index, types.size),
                 ) { Text(stringResource(label)) }
+            }
+        }
+
+        if (state.amountChips.isNotEmpty()) {
+            Text(stringResource(R.string.review_amount_chips), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.amountChips.forEach { minor ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { callbacks.onAmountChip(minor) },
+                        label = { Text(f.amount(minor)) },
+                        modifier = Modifier.testTag("amount_chip_$minor"),
+                    )
+                }
             }
         }
 

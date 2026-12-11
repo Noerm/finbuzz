@@ -39,7 +39,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.normans.financetracker.AppContainer
 import com.normans.financetracker.R
+import androidx.compose.runtime.rememberCoroutineScope
 import com.normans.financetracker.ui.MainViewModel
+import com.normans.financetracker.ui.capture.CaptureSection
+import com.normans.financetracker.ui.capture.CaptureSettingsViewModel
+import com.normans.financetracker.ui.capture.NeedsReviewScreen
+import com.normans.financetracker.ui.capture.PaymentAppsScreen
+import com.normans.financetracker.ui.capture.PaymentAppsViewModel
+import com.normans.financetracker.ui.capture.ReviewBanner
+import com.normans.financetracker.ui.capture.ReviewViewModel
+import com.normans.financetracker.ui.components.LocalFormatting
+import com.normans.financetracker.ui.form.SaveFromNotificationScreen
+import kotlinx.coroutines.launch
 import com.normans.financetracker.ui.UserMessage
 import com.normans.financetracker.ui.detail.DetailScreen
 import com.normans.financetracker.ui.detail.DetailViewModel
@@ -80,6 +91,8 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val dates = LocalFormatting.current.dates
     val backStack by nav.currentBackStackEntryAsState()
     val destination = backStack?.destination
     val onTabRoot = enabledTabs.any { tab -> destination?.hasRoute(tab.route::class) == true }
@@ -125,7 +138,13 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                 val highlight by main.highlightId.collectAsStateWithLifecycle()
                 // "Fully drawn" in logcat marks the visible Summary for the cold-start check (PRD §13).
                 ReportDrawnWhen { !state.loading }
+                val reviewCount by container.reviews.count().collectAsStateWithLifecycle(0)
                 HomeScreen(
+                    banner = if (reviewCount > 0) {
+                        { ReviewBanner(reviewCount, onClick = { nav.navigate(NeedsReviewRoute) }) }
+                    } else {
+                        null
+                    },
                     state = state,
                     highlightId = highlight,
                     onPreviousMonth = main::previousMonth,
@@ -231,6 +250,48 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     onOpenCurrency = { nav.navigate(CurrencyPickerRoute) },
                     onOpenCategories = { nav.navigate(CategoriesRoute) },
                     onFailure = main::post,
+                    captureSection = {
+                        val capture: CaptureSettingsViewModel = viewModel(
+                            factory = viewModelFactory {
+                                initializer { CaptureSettingsViewModel(container.settings, container.reviews, container.notificationAccess) }
+                            },
+                        )
+                        CaptureSection(
+                            vm = capture,
+                            onOpenApps = { nav.navigate(PaymentAppsRoute) },
+                            onOpenReview = { nav.navigate(NeedsReviewRoute) },
+                            onFailure = main::post,
+                        )
+                    },
+                )
+            }
+            composable<PaymentAppsRoute> {
+                val vm: PaymentAppsViewModel = viewModel(
+                    factory = viewModelFactory { initializer { PaymentAppsViewModel(container.settings, container.installedApps) } },
+                )
+                PaymentAppsScreen(vm = vm, onBack = { nav.popBackStack() }, onFailure = main::post)
+            }
+            composable<NeedsReviewRoute> {
+                val vm: ReviewViewModel = viewModel(
+                    factory = viewModelFactory { initializer { ReviewViewModel(container.reviews, container.time) } },
+                )
+                NeedsReviewScreen(
+                    vm = vm,
+                    onBack = { nav.popBackStack() },
+                    onSave = { nav.navigate(SaveFromNotificationRoute(it)) },
+                )
+            }
+            composable<SaveFromNotificationRoute> { entry ->
+                val itemId = entry.toRoute<SaveFromNotificationRoute>().itemId
+                val vm: TransactionFormViewModel = viewModel(factory = formFactory(container, editId = null, reviewItemId = itemId))
+                SaveFromNotificationScreen(
+                    vm = vm,
+                    onSaved = { tx ->
+                        scope.launch { snackbar.showSnackbar(resources.getString(R.string.review_saved, dates.month(YearMonth.from(tx.localDate)))) }
+                        nav.popBackStack()
+                    },
+                    onSaveFailed = { main.post(saveFailedMessage(it)) },
+                    onBack = { nav.popBackStack() },
                 )
             }
             composable<CurrencyPickerRoute> {
@@ -265,9 +326,13 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
     }
 }
 
-private fun formFactory(container: AppContainer, editId: String?) = viewModelFactory {
+private fun formFactory(container: AppContainer, editId: String?, reviewItemId: String? = null) = viewModelFactory {
     initializer {
         val handle: SavedStateHandle = createSavedStateHandle()
-        TransactionFormViewModel(editId, handle, container.ledger, container.settings, container.categories, container.time)
+        TransactionFormViewModel(
+            editId, handle, container.ledger, container.settings, container.categories, container.time,
+            reviewItemId = reviewItemId,
+            reviews = container.reviews,
+        )
     }
 }

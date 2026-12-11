@@ -70,7 +70,7 @@ import com.normans.financetracker.ui.components.ConfirmDialog
 import com.normans.financetracker.ui.components.LocalFormatting
 
 @Composable
-private fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String) {
     Text(
         text.uppercase(),
         style = MaterialTheme.typography.labelMedium,
@@ -89,6 +89,7 @@ fun SettingsScreen(
     onOpenCategories: () -> Unit,
     onFailure: (UserMessage) -> Unit,
     modifier: Modifier = Modifier,
+    captureSection: (@Composable () -> Unit)? = null,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val s = settings ?: return
@@ -166,6 +167,8 @@ fun SettingsScreen(
             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
             modifier = Modifier.clickable(onClick = onOpenCategories),
         ) { Text(stringResource(R.string.settings_manage_categories)) }
+
+        captureSection?.invoke()
 
         SectionHeader(stringResource(R.string.settings_section_about))
         Text(stringResource(R.string.settings_about_body), style = MaterialTheme.typography.bodyMedium)

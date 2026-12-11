@@ -10,6 +10,7 @@ import com.normans.financetracker.core.time.TimeSource
 import com.normans.financetracker.core.time.occurrenceOf
 import com.normans.financetracker.data.CategoryRepository
 import com.normans.financetracker.data.LedgerRepository
+import com.normans.financetracker.data.ReviewRepository
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.TransactionDraft
 import com.normans.financetracker.data.WriteResult
@@ -49,6 +50,8 @@ data class FormUiState(
     val titleError: Boolean = false,
     val saving: Boolean = false,
     val loaded: Boolean = true,
+    /** Needs review → Save…: every amount found in the notification, shown as tappable chips (UI.md §7). */
+    val amountChips: List<Long> = emptyList(),
 )
 
 sealed interface FormEvent {
@@ -57,7 +60,7 @@ sealed interface FormEvent {
     data class SaveFailed(val storageFull: Boolean) : FormEvent
 }
 
-/** One form for Add and Edit (and later Needs review → Save, UI.md §1). */
+/** One form for Add, Edit, and Needs review → Save… (UI.md §1). */
 class TransactionFormViewModel(
     private val editId: String?,
     private val handle: SavedStateHandle,
@@ -65,9 +68,16 @@ class TransactionFormViewModel(
     private val settings: SettingsRepository,
     categories: CategoryRepository,
     private val time: TimeSource,
+    private val reviewItemId: String? = null,
+    private val reviews: ReviewRepository? = null,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(FormUiState(fields = restoreOrBlank(), loaded = editId == null || handle.contains(KEY_TYPE)))
+    private val _state = MutableStateFlow(
+        FormUiState(
+            fields = restoreOrBlank(),
+            loaded = (editId == null && reviewItemId == null) || handle.contains(KEY_TYPE),
+        ),
+    )
     val state: StateFlow<FormUiState> = _state.asStateFlow()
 
     private val _events = Channel<FormEvent>(Channel.BUFFERED)
@@ -84,6 +94,7 @@ class TransactionFormViewModel(
     val isEdit: Boolean get() = editId != null
 
     init {
+        if (reviewItemId != null && reviews != null) loadReviewItem(reviewItemId, reviews)
         if (editId != null && !handle.contains(KEY_TYPE)) {
             viewModelScope.launch {
                 val tx = ledger.byId(editId)
@@ -107,6 +118,40 @@ class TransactionFormViewModel(
             }
         }
     }
+
+    /**
+     * Prefills from the review item: the guessed type, the merchant or app name, the post time, and the
+     * amount when there is exactly one. Fields the person already edited (restored state) are kept.
+     */
+    private fun loadReviewItem(id: String, reviews: ReviewRepository) {
+        viewModelScope.launch {
+            val item = reviews.byId(id)
+            if (item != null) {
+                _state.update { it.copy(amountChips = item.amounts.distinct().takeIf { list -> list.size > 1 }.orEmpty()) }
+                if (!handle.contains(KEY_TYPE)) {
+                    val decimals = settings.settings().first().currency.decimals
+                    val posted = item.postedAt.atZone(time.zone())
+                    setFields(
+                        FormFields(
+                            type = item.guessedType ?: TxType.EXPENSE,
+                            amountText = item.amounts.singleOrNull()?.let { AmountInput.fromMinor(it, decimals, '.') }.orEmpty(),
+                            title = item.suggestedTitle ?: item.sourceApp,
+                            date = posted.toLocalDate(),
+                            time = posted.toLocalTime().withSecond(0).withNano(0),
+                            categoryId = null,
+                            note = "",
+                            touched = false,
+                        ),
+                    )
+                }
+            }
+            _state.update { it.copy(loaded = true) }
+        }
+    }
+
+    /** Tapping an amount chip fills the amount field. */
+    fun pickAmount(amountMinor: Long, currency: CurrencyInfo) =
+        setAmount(AmountInput.fromMinor(amountMinor, currency.decimals, '.'), currency)
 
     /** Switching type clears a category that no longer matches (UI.md §5). */
     fun setType(type: TxType) = edit { fields ->
@@ -169,7 +214,16 @@ class TransactionFormViewModel(
         )
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            if (editId == null) {
+            if (reviewItemId != null && reviews != null) {
+                // One database transaction: the notification row is written and the item (with its raw text) deleted.
+                val (result, saved) = reviews.saveAsTransaction(reviewItemId, draft, currency.code)
+                if (saved != null) {
+                    _events.send(FormEvent.Saved(saved))
+                } else {
+                    _state.update { it.copy(saving = false) }
+                    _events.send(FormEvent.SaveFailed(storageFull = result == WriteResult.StorageFull))
+                }
+            } else if (editId == null) {
                 val (result, saved) = ledger.addManual(draft, currency.code)
                 if (saved != null) {
                     reset()

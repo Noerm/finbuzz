@@ -11,6 +11,8 @@ import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.notification.CaptureProcessor
 import com.normans.financetracker.notification.NotificationAccess
 import com.normans.financetracker.notification.SystemNotificationAccess
+import com.normans.financetracker.ui.capture.InstalledApps
+import com.normans.financetracker.ui.capture.LauncherApps
 import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.SeedDefaults
 import com.normans.financetracker.statement.pdf.AndroidPdfOpener
@@ -32,6 +34,9 @@ class AppContainer(
 
     /** Parses notifications delivered to [com.normans.financetracker.notification.PaymentNotificationListener] (slice 3). */
     val capture = CaptureProcessor(db, settings, time)
+
+    /** Launchable apps for Settings › Payment apps; tests replace this. */
+    var installedApps: InstalledApps = LauncherApps(context.applicationContext)
 
     /** Whether system notification access is on; tests replace this. */
     var notificationAccess: NotificationAccess = SystemNotificationAccess(context.applicationContext)
