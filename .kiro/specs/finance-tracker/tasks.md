@@ -209,7 +209,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Report the PRD acceptance lines met: §8.3 bullet 4 (offline import) for PDF and bullet 5 (no text layer); §12 rows "Statement row with an unparseable date" and "Statement row with zero amount" for PDF rows; plus the review decision on password-protected PDFs.
     - _Requirements: 14, 15, 28, 29, 51.2, 52, 58_
 
-- [ ] 6. Slice 6: Dynamic statement import (any bank, added 2026-12-11)
+- [x] 6. Slice 6: Dynamic statement import (any bank, added 2026-12-11)
   - [x] 6.1 Word positions in PDF extraction
     - Record each word's text, x range, baseline, height, and page with a `PDFTextStripper` subclass, and group words into lines. Plain page text stays byte-identical, so the Maybank readers are unaffected.
     - Tests: words from a generated PDF with columns at known x positions land in the right lines and order; the Maybank fixture tests still pass.
@@ -242,7 +242,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH 
     - Bank-specific readers, then a stored layout, the table reader, and Match columns; the line reader when no heading is found. A bank-specific reader with no rows passes the file on.
     - Tests: each path chosen for its fixture; a Maybank-looking file with no rows reaches the table reader; a 500-row positioned PDF reaches the Preview within 5 seconds.
     - _Requirements: 60.8, 65.1, 65.2, 65.3_
-  - [ ] 6.9 Checkpoint: slice 6
+  - [x] 6.9 Checkpoint: slice 6
     - Run the checks at the top of this file, the optional real-statement test on any statements the person shares, and an on-device import of a synthetic PDF on the Pixel 3a AVD.
     - Report the requirements met.
     - _Requirements: 60, 61, 62, 63, 64, 65_
