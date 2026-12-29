@@ -22,7 +22,8 @@ sealed interface ParseOutcome {
 /**
  * On-device parsing (PRD §8.2). Only `RM` amounts count, so account endings, REF numbers, and
  * balances in other currencies are never read as amounts. Direction comes from the first matching
- * [ProviderRule], then from the PRD's generic words. Never logs anything.
+ * [ProviderRule], then from the PRD's generic words. A generic word is not trusted when the text also
+ * says the money has not moved (failed, requested, still to come, or an offer). Never logs anything.
  */
 class NotificationParser(private val rules: List<ProviderRule> = ProviderRegistry.rules) {
 
@@ -55,8 +56,12 @@ class NotificationParser(private val rules: List<ProviderRule> = ProviderRegistr
         return AmountParsing.toMinor(value, RM_DECIMALS)?.takeIf { it > 0 }
     }
 
-    /** The generic words from PRD §8.2. Both kinds present means the direction is unclear. */
+    /**
+     * The generic words from PRD §8.2. Both kinds present, or wording that says the money has not
+     * moved, means the direction is unclear.
+     */
     private fun genericDirection(text: String): TxType? {
+        if (NOT_MOVED.any { it.containsMatchIn(text) }) return null
         val out = OUT_WORDS.containsMatchIn(text)
         val into = IN_WORDS.containsMatchIn(text)
         return when {
@@ -80,6 +85,24 @@ class NotificationParser(private val rules: List<ProviderRule> = ProviderRegistr
             RegexOption.IGNORE_CASE,
         )
         val IN_WORDS = Regex("""\b(?:received|refund(?:ed)?|credited|incoming)\b""", RegexOption.IGNORE_CASE)
+
+        /**
+         * Wording for money that has not moved. A real payment caught here only waits in Needs review,
+         * while a miss changes the balance, so these lean towards catching. Provider rules skip them:
+         * each matches one exact wording, and Maybank's own text ends "Did not perform this…".
+         */
+        val NOT_MOVED = listOf(
+            // Failed or turned down.
+            """\b(?:unsuccessful(?:ly)?|failed|declined|rejected|cancell?ed)\b""",
+            // "was not successful", "has not been paid", "couldn't be processed".
+            """(?:\bnot|n['’]t)\s+(?:(?:be|been|yet)\s+)*(?:successful|paid|sent|deducted|received|credited|processed|completed)\b""",
+            // Someone asking for money.
+            """\b(?:payment|money)\s+request\b|\brequest(?:ed|ing|s)\b""",
+            // Still to come.
+            """\bwill\b|\b(?:pending|scheduled|upcoming|due)\b""",
+            // Offers: "Get RM5…", "win up to RM100".
+            """\b(?:get|earn|win|enjoy|claim|redeem)\b[^\n]{0,30}?\bRM\s?\d""",
+        ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
         /** "to Kedai A.", "at Kedai A,", "from Ali on 8 Dec". Never "your account". */
         val MERCHANT = Regex(

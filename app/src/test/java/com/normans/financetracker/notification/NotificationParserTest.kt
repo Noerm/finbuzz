@@ -77,6 +77,37 @@ class NotificationParserTest {
         assertEquals(ReviewReason.NO_AMOUNT, review(null, "Paid RM 99999999999999 to Shop").reason)
     }
 
+    // Wording that names money which has not moved. A direction word alone must not save it.
+
+    private fun assertHeld(text: String) {
+        val out = review(null, text)
+        assertEquals(text, ReviewReason.DIRECTION_UNCLEAR, out.reason)
+        assertNull(text, out.guessedType)
+    }
+
+    @Test fun unsuccessfulPaymentGoesToReview() = assertHeld("Your payment of RM50.00 was not successful.")
+
+    @Test fun amountNotYetPaidGoesToReview() = assertHeld("RM50.00 has not been paid. Please try again.")
+
+    @Test fun paymentRequestGoesToReview() = assertHeld("You have received a payment request of RM20.00")
+
+    @Test fun promotionalRefundGoesToReview() = assertHeld("Get RM5 refund when you shop this weekend!")
+
+    @Test fun futureDeductionGoesToReview() = assertHeld("Your bill of RM120.00 will be deducted on 5 Jan.")
+
+    @Test fun failedAndDeclinedPaymentsGoToReview() {
+        assertHeld("Payment of RM 8.00 failed. No money was deducted.")
+        assertHeld("Your RM 8.00 payment was declined.")
+        assertHeld("Payment of RM 8.00 unsuccessful")
+    }
+
+    @Test fun completedPaymentsAreStillSaved() {
+        assertEquals(TxType.EXPENSE, clear(null, "Paid RM 5.00 to Kedai A. Not you? Call us.").type)
+        assertEquals(TxType.EXPENSE, clear(null, "Your payment of RM 5.00 was successful.").type)
+        assertEquals(TxType.INCOME, clear(null, "You have received RM 5.00 from Ali.").type)
+        assertEquals(TxType.INCOME, clear(null, "RM 1.00 cashback has been credited").type)
+    }
+
     // Maybank-style wording (first provider rules). The "Maybank2u" titles are fixtures, not logic.
 
     @Test fun transferToOwnAccountKeepsTheEndingButNotAsAnAmount() {

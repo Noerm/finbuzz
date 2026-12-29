@@ -176,6 +176,7 @@ Source: PRD §8.2 acceptance 3. Slice 3.
 3. WHEN the person saves a corrected transaction from a Needs review item, THE App SHALL write it with source `notification` and delete the item and its raw text.
 4. WHEN the person dismisses a Needs review item, THE App SHALL delete the item and its raw text.
 5. THE App SHALL delete Needs review items older than 30 days without writing them to the Ledger.
+6. WHEN a notification has no matching provider rule and says the money has not moved (failed, declined, not paid, requested, still to come, or an offer), THE Capture service SHALL add a Needs review item and SHALL NOT write a transaction.
 
 ### Requirement 8: Turning capture off stops new rows
 
