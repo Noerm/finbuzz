@@ -374,6 +374,7 @@ private fun ReviewCard(item: ReviewItemEntity, now: java.time.Instant, onDismiss
                                 ReviewReason.NO_AMOUNT -> stringResource(R.string.review_reason_no_amount)
                                 ReviewReason.MULTIPLE_AMOUNTS -> stringResource(R.string.review_reason_multiple, item.amounts.size)
                                 ReviewReason.DIRECTION_UNCLEAR -> stringResource(R.string.review_reason_direction)
+                                ReviewReason.OTHER_CURRENCY -> stringResource(R.string.review_reason_currency)
                             },
                         )
                     },

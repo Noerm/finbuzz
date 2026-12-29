@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.normans.financetracker.AppContainer
 import com.normans.financetracker.FinanceTrackerApp
 import com.normans.financetracker.MainActivity
+import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.core.time.FixedTimeSource
 import com.normans.financetracker.domain.TxSource
 import com.normans.financetracker.domain.TxType
@@ -92,6 +93,7 @@ class CaptureFlowTest {
     )
 
     private fun captureOn(c: AppContainer) = runBlocking {
+        c.settings.setCurrency(CurrencyCatalog.get("MYR")) // the en-US test locale seeds USD
         c.settings.setCaptureEnabled(true)
         c.settings.setCaptureApps(listOf(pkg))
     }

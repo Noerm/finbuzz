@@ -10,6 +10,7 @@ import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.ReviewItemEntity
 import com.normans.financetracker.data.db.TransactionEntity
+import com.normans.financetracker.domain.ReviewReason
 import com.normans.financetracker.domain.TxSource
 import com.normans.financetracker.statement.TitleNormalizer
 import java.time.Duration
@@ -55,7 +56,10 @@ class CaptureProcessor(
         val current = settings.current() ?: return CaptureResult.Ignored
         if (!current.captureEnabled || n.packageName !in current.captureAppIds) return CaptureResult.Ignored
 
-        val outcome = parser.parse(n.packageName, n.title, n.text)
+        val parsed = parser.parse(n.packageName, n.title, n.text)
+        // Parsed amounts are RM. Under another currency the same digits would mean something else.
+        val foreign = current.currency.code != PARSED_CURRENCY
+        val outcome = if (foreign) withoutAmounts(parsed) else parsed
         val postTime = n.postedAt
         val zone = time.zone().let { postTime.atZone(it) }
         val occurrence = Occurrence(postTime, zone.offset.totalSeconds / 60, zone.toLocalDate())
@@ -66,10 +70,12 @@ class CaptureProcessor(
         return try {
             db.withTransaction {
                 try {
-                    when (outcome) {
-                        is ParseOutcome.Clear -> upsert(n, outcome, occurrence, current.currency.code)
-                        is ParseOutcome.NeedsReview -> {
-                            queueForReview(n, outcome, occurrence)
+                    when {
+                        // Saved while the currency was RM: a second delivery must not ask again.
+                        foreign && db.transactions().byNotificationKey(n.identity) != null -> CaptureResult.Ignored
+                        outcome is ParseOutcome.Clear -> upsert(n, outcome, occurrence, current.currency.code)
+                        else -> {
+                            queueForReview(n, outcome as ParseOutcome.NeedsReview, occurrence)
                             CaptureResult.Reviewed
                         }
                     }
@@ -82,6 +88,15 @@ class CaptureProcessor(
             AppLog.warn(if (storageFull) "capture_storage_full" else "capture_failed", e)
             CaptureResult.Failed(storageFull = storageFull || e is SQLiteFullException)
         }
+    }
+
+    /** Holds an outcome for review with no amount to pick, so the person types the converted one. */
+    private fun withoutAmounts(outcome: ParseOutcome): ParseOutcome.NeedsReview = when (outcome) {
+        is ParseOutcome.Clear ->
+            ParseOutcome.NeedsReview(ReviewReason.OTHER_CURRENCY, emptyList(), outcome.type, outcome.title)
+        is ParseOutcome.NeedsReview ->
+            if (outcome.amountsMinor.isEmpty()) outcome
+            else outcome.copy(reason = ReviewReason.OTHER_CURRENCY, amountsMinor = emptyList())
     }
 
     private suspend fun upsert(
@@ -162,6 +177,7 @@ class CaptureProcessor(
     }
 
     private companion object {
+        const val PARSED_CURRENCY = "MYR"
         val TWO_MINUTES: Duration = Duration.ofMinutes(2)
     }
 }

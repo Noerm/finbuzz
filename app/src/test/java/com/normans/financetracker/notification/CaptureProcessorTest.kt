@@ -6,6 +6,7 @@ import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.TestDb
 import com.normans.financetracker.data.TransactionDraft
 import com.normans.financetracker.data.WriteResult
+import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.core.time.Occurrence
 import com.normans.financetracker.domain.ReviewReason
 import com.normans.financetracker.domain.TxSource
@@ -108,6 +109,41 @@ class CaptureProcessorTest {
     @Test fun at36_unclearDirectionCreatesReviewItem() = runTest {
         processor.process(note("RM 12.50 Kedai A"))
         assertEquals(ReviewReason.DIRECTION_UNCLEAR, t.db.reviewItems().all().first().single().reason)
+    }
+
+    private suspend fun useYen() = settings.setCurrency(CurrencyCatalog.get("JPY"))
+
+    @Test fun rmAmountIsNotSavedUnderAnotherCurrency() = runTest {
+        useYen()
+        assertEquals(CaptureResult.Reviewed, processor.process(note("Paid RM 12.50 to Kedai A.")))
+        val item = t.db.reviewItems().all().first().single()
+        assertEquals(ReviewReason.OTHER_CURRENCY, item.reason)
+        assertEquals(TxType.EXPENSE, item.guessedType)
+        assertEquals("Kedai A", item.suggestedTitle)
+        assertTrue(item.amounts.isEmpty())
+        assertEquals(0, t.db.transactions().count())
+    }
+
+    @Test fun rmAmountsAreNotOfferedUnderAnotherCurrency() = runTest {
+        useYen()
+        processor.process(note("Paid RM 12.50 to Kedai A. Balance RM 88.10"))
+        val item = t.db.reviewItems().all().first().single()
+        assertEquals(ReviewReason.OTHER_CURRENCY, item.reason)
+        assertTrue(item.amounts.isEmpty())
+    }
+
+    @Test fun noAmountKeepsItsReasonUnderAnotherCurrency() = runTest {
+        useYen()
+        processor.process(note("You have a new transfer."))
+        assertEquals(ReviewReason.NO_AMOUNT, t.db.reviewItems().all().first().single().reason)
+    }
+
+    @Test fun savedRowDeliveredAgainAfterACurrencyChangeIsLeftAlone() = runTest {
+        processor.process(note("Paid RM 12.50 to Kedai A."))
+        useYen()
+        assertEquals(CaptureResult.Ignored, processor.process(note("Paid RM 12.50 to Kedai A.")))
+        assertEquals(1, rows().size)
+        assertEquals(0, t.db.reviewItems().all().first().size)
     }
 
     @Test fun reviewItemDeliveredTwiceIsStoredOnce() = runTest {

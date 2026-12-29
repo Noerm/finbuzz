@@ -24,7 +24,8 @@ enum class TxSource(val stored: String) {
 enum class ReviewReason(val stored: String) {
     NO_AMOUNT("no_amount"),
     MULTIPLE_AMOUNTS("multiple_amounts"),
-    DIRECTION_UNCLEAR("direction_unclear");
+    DIRECTION_UNCLEAR("direction_unclear"),
+    OTHER_CURRENCY("other_currency");
 
     companion object {
         fun from(stored: String): ReviewReason = entries.first { it.stored == stored }

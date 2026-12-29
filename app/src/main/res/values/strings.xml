@@ -284,6 +284,7 @@
     <string name="review_reason_no_amount">No amount found</string>
     <string name="review_reason_multiple">%1$d amounts found</string>
     <string name="review_reason_direction">Direction unclear</string>
+    <string name="review_reason_currency">Amount is in RM</string>
     <string name="review_card_header">%1$s · %2$s</string>
     <string name="review_removed_today">Removed today</string>
     <plurals name="review_removed_in">

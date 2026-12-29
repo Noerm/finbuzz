@@ -5,6 +5,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.domain.TxSource
 import com.normans.financetracker.domain.TxType
 import kotlinx.coroutines.runBlocking
@@ -80,6 +81,7 @@ class NotificationCaptureOnDeviceTest {
         runBlocking {
             app.container.db.openHelper.writableDatabase.execSQL("DELETE FROM transactions")
             app.container.db.openHelper.writableDatabase.execSQL("DELETE FROM review_items")
+            app.container.settings.setCurrency(CurrencyCatalog.get("MYR")) // an en-US emulator seeds USD
             app.container.settings.setCaptureApps(listOf(poster))
             app.container.settings.setCaptureEnabled(true)
         }

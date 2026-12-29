@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.normans.financetracker.AppContainer
+import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.FinanceTrackerApp
 import com.normans.financetracker.core.time.FixedTimeSource
 import com.normans.financetracker.data.db.ReviewItemEntity
@@ -44,6 +45,7 @@ class PaymentNotificationListenerTest {
         app.containerFactory = { AppContainer(it, clock, null) }
         container = app.container
         runBlocking {
+            container.settings.setCurrency(CurrencyCatalog.get("MYR")) // the en-US test locale seeds USD
             container.settings.setCaptureEnabled(true)
             container.settings.setCaptureApps(listOf("pay.example.app"))
         }
