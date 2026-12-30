@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,8 +21,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +47,13 @@ import com.normans.financetracker.statement.FileKinds
 import com.normans.financetracker.statement.StatementReader
 import com.normans.financetracker.ui.MainViewModel
 import com.normans.financetracker.ui.UserMessage
+import com.normans.financetracker.ui.accounts.AccountDetailScreen
+import com.normans.financetracker.ui.accounts.AccountDetailViewModel
+import com.normans.financetracker.ui.accounts.AccountFormScreen
+import com.normans.financetracker.ui.accounts.AccountFormViewModel
+import com.normans.financetracker.ui.accounts.AccountsEvent
+import com.normans.financetracker.ui.accounts.AccountsScreen
+import com.normans.financetracker.ui.accounts.AccountsViewModel
 import com.normans.financetracker.ui.capture.CaptureSection
 import com.normans.financetracker.ui.capture.CaptureSettingsViewModel
 import com.normans.financetracker.ui.capture.NeedsReviewScreen
@@ -112,7 +122,7 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                             selected = selected,
                             onClick = { nav.navigateToTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.label)) },
+                            label = { TabLabel(stringResource(tab.label)) },
                         )
                     }
                 }
@@ -164,6 +174,78 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     ImportResultSheet(result, onMonth = main::selectMonth, onDone = main::consumeImportResult)
                 }
             }
+            composable<AccountsRoute> {
+                val vm: AccountsViewModel = viewModel(
+                    factory = viewModelFactory { initializer { AccountsViewModel(container.accounts) } },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                LaunchedEffect(vm) {
+                    vm.events.collect { event ->
+                        when (event) {
+                            AccountsEvent.Restored -> main.post(UserMessage(R.string.account_restored))
+                            AccountsEvent.NotFound -> main.post(UserMessage(R.string.account_not_found))
+                            is AccountsEvent.RestoreFailed -> main.post(
+                                UserMessage(
+                                    if (event.storageFull) R.string.msg_storage_full else R.string.account_update_failed,
+                                ),
+                            )
+                        }
+                    }
+                }
+                AccountsScreen(
+                    state = state,
+                    onAddAccount = { nav.navigate(AddAccountRoute) },
+                    onOpenAccount = { nav.navigate(AccountDetailRoute(it)) },
+                    onRetry = vm::retry,
+                    onRestoreAccount = vm::restore,
+                )
+            }
+            composable<AccountDetailRoute> { entry ->
+                val id = entry.toRoute<AccountDetailRoute>().id
+                val vm: AccountDetailViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { AccountDetailViewModel(id, container.accounts, container.installedApps) }
+                    },
+                )
+                AccountDetailScreen(
+                    vm = vm,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate(EditAccountRoute(it)) },
+                    onOpenTransaction = { nav.navigate(DetailRoute(it, fromAccount = true)) },
+                    onBackToAccounts = { nav.popBackStack(AccountsRoute, inclusive = false) },
+                    onMessage = { text -> scope.launch { snackbar.showSnackbar(text) } },
+                )
+            }
+            composable<AddAccountRoute> {
+                val vm: AccountFormViewModel = viewModel(factory = accountFormFactory(container, editId = null))
+                AccountFormScreen(
+                    vm = vm,
+                    onSaved = {
+                        main.post(UserMessage(R.string.msg_saved))
+                        nav.popBackStack()
+                    },
+                    onNotFound = { nav.popBackStack() },
+                    onSaveFailed = { main.post(saveFailedMessage(it)) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable<EditAccountRoute> { entry ->
+                val id = entry.toRoute<EditAccountRoute>().id
+                val vm: AccountFormViewModel = viewModel(factory = accountFormFactory(container, editId = id))
+                AccountFormScreen(
+                    vm = vm,
+                    onSaved = {
+                        main.post(UserMessage(R.string.msg_saved))
+                        nav.popBackStack()
+                    },
+                    onNotFound = {
+                        main.post(UserMessage(R.string.account_not_found))
+                        nav.popBackStack(AccountsRoute, inclusive = false)
+                    },
+                    onSaveFailed = { main.post(saveFailedMessage(it)) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
             composable<AddRoute> {
                 val vm: TransactionFormViewModel = viewModel(factory = formFactory(container, editId = null))
                 val prefill by main.addPrefill.collectAsStateWithLifecycle()
@@ -188,24 +270,44 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                         main.post(UserMessage(R.string.msg_saved))
                         nav.navigateToTab(HomeRoute)
                     },
+                    onSavedBalanceUnchanged = { tx ->
+                        main.showSaved(YearMonth.from(tx.localDate), tx.id)
+                        main.post(UserMessage(R.string.msg_saved_balance_unchanged))
+                        nav.navigateToTab(HomeRoute)
+                    },
                     onSaveFailed = { main.post(saveFailedMessage(it)) },
                     onLeave = { nav.navigateToTab(HomeRoute) },
                 )
             }
             composable<DetailRoute> { entry ->
-                val id = entry.toRoute<DetailRoute>().id
-                val vm: DetailViewModel = viewModel(factory = viewModelFactory { initializer { DetailViewModel(id, container.ledger) } })
+                val route = entry.toRoute<DetailRoute>()
+                val id = route.id
+                val fromAccount = route.fromAccount
+                val vm: DetailViewModel = viewModel(
+                    factory = viewModelFactory { initializer { DetailViewModel(id, container.ledger, container.accounts) } },
+                )
                 DetailScreen(
                     vm = vm,
                     onBack = { nav.popBackStack() },
                     onEdit = { nav.navigate(EditRoute(it)) },
                     onDeleted = { month ->
-                        main.selectMonth(month)
                         main.post(UserMessage(R.string.msg_deleted))
-                        nav.popBackStack(HomeRoute, inclusive = false)
+                        if (fromAccount) {
+                            nav.popBackStack()
+                        } else {
+                            main.selectMonth(month)
+                            nav.popBackStack(HomeRoute, inclusive = false)
+                        }
                     },
                     onDeleteFailed = { main.post(UserMessage(R.string.msg_delete_failed)) },
-                    onBackToHome = { nav.popBackStack(HomeRoute, inclusive = false) },
+                    onBackToHome = {
+                        if (fromAccount) {
+                            nav.popBackStack()
+                        } else {
+                            nav.popBackStack(HomeRoute, inclusive = false)
+                        }
+                    },
+                    onMessage = { text -> scope.launch { snackbar.showSnackbar(text) } },
                 )
             }
             composable<ImportRoute> { entry ->
@@ -291,6 +393,14 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                         scope.launch { snackbar.showSnackbar(resources.getString(R.string.review_saved, dates.month(YearMonth.from(tx.localDate)))) }
                         nav.popBackStack()
                     },
+                    onSavedBalanceUnchanged = { tx ->
+                        scope.launch {
+                            snackbar.showSnackbar(
+                                resources.getString(R.string.review_saved_balance_unchanged, dates.month(YearMonth.from(tx.localDate))),
+                            )
+                        }
+                        nav.popBackStack()
+                    },
                     onSaveFailed = { main.post(saveFailedMessage(it)) },
                     onBack = { nav.popBackStack() },
                 )
@@ -319,6 +429,10 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                         main.post(UserMessage(R.string.msg_saved))
                         nav.popBackStack()
                     },
+                    onDoneBalanceUnchanged = {
+                        main.post(UserMessage(R.string.msg_saved_balance_unchanged))
+                        nav.popBackStack()
+                    },
                     onSaveFailed = { main.post(saveFailedMessage(it)) },
                     onBack = { nav.popBackStack() },
                 )
@@ -334,6 +448,32 @@ private fun formFactory(container: AppContainer, editId: String?, reviewItemId: 
             editId, handle, container.ledger, container.settings, container.categories, container.time,
             reviewItemId = reviewItemId,
             reviews = container.reviews,
+            accounts = container.accounts,
         )
+    }
+}
+
+private fun accountFormFactory(container: AppContainer, editId: String?) = viewModelFactory {
+    initializer {
+        val handle: SavedStateHandle = createSavedStateHandle()
+        AccountFormViewModel(
+            editId = editId,
+            handle = handle,
+            accounts = container.accounts,
+            settings = container.settings,
+            installedApps = container.installedApps,
+            time = container.time,
+        )
+    }
+}
+
+/** With four tabs, "Accounts" breaks mid-word above this text scale, so the bar's labels stop growing there. */
+private const val MAX_TAB_FONT_SCALE = 1.5f
+
+@Composable
+private fun TabLabel(text: String) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_TAB_FONT_SCALE))) {
+        Text(text, maxLines = 1)
     }
 }

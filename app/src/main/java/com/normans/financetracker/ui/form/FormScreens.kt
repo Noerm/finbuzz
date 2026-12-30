@@ -34,7 +34,8 @@ import com.normans.financetracker.ui.components.LocalFormatting
 import java.time.LocalDate
 
 private fun FormUiState.hasInput(): Boolean =
-    fields.amountText.isNotEmpty() || fields.title.isNotBlank() || fields.note.isNotBlank() || fields.categoryId != null
+    fields.amountText.isNotEmpty() || fields.title.isNotBlank() || fields.note.isNotBlank() ||
+        fields.categoryId != null || fields.accountId != null
 
 @Composable
 private fun rememberCallbacks(vm: TransactionFormViewModel, onCancel: () -> Unit): FormCallbacks {
@@ -50,6 +51,7 @@ private fun rememberCallbacks(vm: TransactionFormViewModel, onCancel: () -> Unit
         onSave = { vm.save(currency) },
         onCancel = onCancel,
         onAmountChip = { vm.pickAmount(it, currency) },
+        onAccount = vm::setAccount,
     )
 }
 
@@ -64,9 +66,11 @@ fun AddScreen(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
     importCard: (@Composable () -> Unit)? = null,
+    onSavedBalanceUnchanged: ((TransactionEntity) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categoryChoices.collectAsStateWithLifecycle()
+    val accounts by vm.accountChoices.collectAsStateWithLifecycle()
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(prefillDate) {
@@ -78,9 +82,13 @@ fun AddScreen(
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is FormEvent.Saved -> onSaved(event.transaction)
+                is FormEvent.Saved -> if (event.balanceUnchanged && onSavedBalanceUnchanged != null) {
+                    onSavedBalanceUnchanged(event.transaction)
+                } else {
+                    onSaved(event.transaction)
+                }
                 is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
-                is FormEvent.Updated -> Unit
+                is FormEvent.Updated, FormEvent.ReadOnly -> Unit
             }
         }
     }
@@ -103,7 +111,7 @@ fun AddScreen(
                 .semantics { heading() },
         )
         importCard?.invoke()
-        TransactionForm(state, categories, rememberCallbacks(vm, leave))
+        TransactionForm(state, categories, rememberCallbacks(vm, leave), accounts = accounts)
     }
 
     if (confirmDiscard) {
@@ -126,16 +134,23 @@ fun EditScreen(
     onDone: () -> Unit,
     onSaveFailed: (storageFull: Boolean) -> Unit,
     onBack: () -> Unit,
+    onDoneBalanceUnchanged: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categoryChoices.collectAsStateWithLifecycle()
+    val accounts by vm.accountChoices.collectAsStateWithLifecycle()
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is FormEvent.Updated -> onDone()
+                is FormEvent.Updated -> if (event.balanceUnchanged && onDoneBalanceUnchanged != null) {
+                    onDoneBalanceUnchanged()
+                } else {
+                    onDone()
+                }
                 is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
+                FormEvent.ReadOnly -> onBack()
                 is FormEvent.Saved -> Unit
             }
         }
@@ -155,7 +170,7 @@ fun EditScreen(
             )
         },
     ) { padding ->
-        if (state.loaded) {
+        if (state.loaded && !state.readOnly) {
             TransactionForm(
                 state = state,
                 categories = categories,
@@ -165,6 +180,7 @@ fun EditScreen(
                     .verticalScroll(rememberScrollState())
                     .imePadding()
                     .padding(16.dp),
+                accounts = accounts,
             )
         }
     }
@@ -188,17 +204,23 @@ fun SaveFromNotificationScreen(
     onSaved: (TransactionEntity) -> Unit,
     onSaveFailed: (storageFull: Boolean) -> Unit,
     onBack: () -> Unit,
+    onSavedBalanceUnchanged: ((TransactionEntity) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categoryChoices.collectAsStateWithLifecycle()
+    val accounts by vm.accountChoices.collectAsStateWithLifecycle()
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is FormEvent.Saved -> onSaved(event.transaction)
+                is FormEvent.Saved -> if (event.balanceUnchanged && onSavedBalanceUnchanged != null) {
+                    onSavedBalanceUnchanged(event.transaction)
+                } else {
+                    onSaved(event.transaction)
+                }
                 is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
-                is FormEvent.Updated -> Unit
+                is FormEvent.Updated, FormEvent.ReadOnly -> Unit
             }
         }
     }
@@ -227,6 +249,7 @@ fun SaveFromNotificationScreen(
                     .verticalScroll(rememberScrollState())
                     .imePadding()
                     .padding(16.dp),
+                accounts = accounts,
             )
         }
     }

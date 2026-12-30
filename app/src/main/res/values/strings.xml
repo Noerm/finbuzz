@@ -4,6 +4,7 @@
 
     <!-- Navigation -->
     <string name="tab_home">Home</string>
+    <string name="tab_accounts">Accounts</string>
     <string name="tab_add">Add</string>
     <string name="tab_settings">Settings</string>
     <string name="action_back">Back</string>
@@ -34,6 +35,10 @@
     <string name="row_spoken_expense">Expense, %1$s, minus %2$s, %3$s</string>
     <string name="row_spoken_income">Income, %1$s, plus %2$s, %3$s</string>
     <string name="row_spoken_category">, %1$s</string>
+    <string name="row_balance_adjustment">Balance Adjustment</string>
+    <string name="row_spoken_adjustment">Balance Adjustment, %1$s, %2$s</string>
+    <string name="row_spoken_not_counted">, not counted in balance</string>
+    <string name="account_row_not_counted">History only · Not in balance</string>
     <string name="source_imported">Imported</string>
     <string name="source_captured">Captured</string>
 
@@ -45,6 +50,12 @@
     <string name="form_amount">Amount</string>
     <string name="form_title">Title</string>
     <string name="form_date_time">Date &amp; time</string>
+    <string name="form_account">Account (optional)</string>
+    <string name="account_unassigned">Unassigned</string>
+    <string name="account_archived_label">%1$s (Archived)</string>
+    <string name="form_account_none">No active accounts yet</string>
+    <string name="form_before_anchor_notice">Dated before %1$s\'s balance date (%2$s). Saving won\'t change its balance.</string>
+    <string name="form_account_unavailable">This account is no longer available. Choose another account or Unassigned.</string>
     <string name="form_category">Category</string>
     <string name="form_no_categories">No visible categories. Show some in Settings › Manage categories.</string>
     <string name="form_note">Note (optional)</string>
@@ -61,6 +72,7 @@
 
     <!-- Messages -->
     <string name="msg_saved">Saved</string>
+    <string name="msg_saved_balance_unchanged">Saved. Account balance did not change.</string>
     <string name="msg_deleted">Transaction deleted</string>
     <string name="msg_storage_full">Couldn\'t save. Your phone is out of storage. Nothing was changed.</string>
     <string name="msg_save_failed">Couldn\'t save. Nothing was changed.</string>
@@ -73,16 +85,30 @@
     <string name="detail_delete">Delete</string>
     <string name="detail_field_title">Title</string>
     <string name="detail_field_date">Date</string>
+    <string name="detail_field_account">Account</string>
     <string name="detail_field_category">Category</string>
     <string name="detail_field_note">Note</string>
     <string name="detail_field_source">Source</string>
+    <string name="detail_assign_account">Assign</string>
+    <string name="detail_change_account">Change</string>
+    <string name="detail_assign_sheet_title">Assign account</string>
+    <string name="detail_assign_balance_unchanged">Account updated. Balance did not change.</string>
+    <string name="detail_assign_account_not_found">This account no longer exists.</string>
+    <string name="detail_assign_account_archived">This account is archived.</string>
+    <string name="detail_assign_same_as_destination">Choose a different account.</string>
+    <string name="detail_history_only_notice">History only — does not affect balance</string>
+    <string name="detail_before_anchor_notice">Dated before balance date — does not affect balance</string>
     <string name="detail_no_category">No category</string>
     <string name="detail_set_category">Set</string>
     <string name="detail_source_typed">Typed by hand</string>
     <string name="detail_source_imported">Imported from statement · %1$s · imported %2$s</string>
     <string name="detail_source_captured">Captured from %1$s notification · posted %2$s</string>
+    <string name="detail_source_adjustment">Created by Adjust Balance</string>
+    <string name="detail_adjustment_notice">Read-only entry. Excluded from monthly Income and Expenses. Deleting it will not change any account balance.</string>
     <string name="detail_delete_title">Delete this transaction?</string>
     <string name="detail_delete_body">Your balance and %1$s totals will update.</string>
+    <string name="detail_delete_adjustment_title">Delete this balance adjustment?</string>
+    <string name="detail_delete_adjustment_body">Your account balance and monthly totals will not change.</string>
     <string name="detail_delete_cancel">Cancel</string>
     <string name="detail_delete_confirm">Delete</string>
     <string name="detail_not_found">This transaction no longer exists.</string>
@@ -301,6 +327,7 @@
     <string name="review_dismissed">Dismissed</string>
     <string name="review_undo">Undo</string>
     <string name="review_saved">Saved to %1$s</string>
+    <string name="review_saved_balance_unchanged">Saved to %1$s. Account balance did not change.</string>
     <string name="review_empty">Nothing to review. Notifications without one clear amount will appear here.</string>
     <string name="review_load_error">Couldn\'t load items.</string>
     <string name="review_try_again">Try again</string>
@@ -315,4 +342,195 @@
     <string name="corrupt_title">Finance Tracker can\'t open its data.</string>
     <string name="corrupt_body">Your data file was left untouched. Reinstalling the app will delete it.</string>
     <string name="corrupt_close">Close app</string>
+
+    <!-- Accounts (UI.md §P2.2–P2.4, Requirements 66–69) -->
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_add">Add account</string>
+    <string name="accounts_section_assets">Assets</string>
+    <string name="accounts_section_debt">Debt</string>
+    <string name="accounts_empty_title">No accounts yet.</string>
+    <string name="accounts_empty_body">Add your bank accounts, e-wallets, cards, or loans to track balances and net worth.</string>
+    <string name="accounts_load_error">Couldn\'t load your accounts.</string>
+    <string name="accounts_try_again">Try again</string>
+
+    <!-- Account types (Requirement 66.1) -->
+    <string name="account_type_savings">Savings</string>
+    <string name="account_type_current">Current</string>
+    <string name="account_type_cash">Cash</string>
+    <string name="account_type_e_wallet">E-wallet</string>
+    <string name="account_type_credit_card">Credit card</string>
+    <string name="account_type_bnpl">BNPL</string>
+    <string name="account_type_loan">Loan</string>
+
+    <!-- Account card & detail -->
+    <string name="account_detail_title">Account</string>
+    <string name="account_edit">Edit account</string>
+    <string name="account_balance_label">Balance</string>
+    <string name="account_available_label">Available credit</string>
+    <string name="account_available_short">Available: %1$s</string>
+    <string name="account_outstanding_label">Outstanding</string>
+    <string name="account_outstanding_short">Outstanding: %1$s</string>
+    <string name="account_in_credit_label">In credit</string>
+    <string name="account_in_credit_short">In credit %1$s</string>
+    <string name="account_used_format">Used: %1$s / %2$s (%3$d%%)</string>
+    <string name="account_in_credit_limit_format">In credit %1$s · Limit %2$s (%3$d%%)</string>
+    <string name="account_utilization_spoken">%1$d%% credit used</string>
+    <string name="account_paid_off">Paid off %1$d%%</string>
+    <string name="account_next_statement">Next statement %1$s</string>
+    <string name="account_due_day">Due day %1$d</string>
+    <string name="account_anchored_at">Balance anchored %1$s</string>
+    <string name="account_aliases_line">Aliases: %1$s</string>
+    <string name="account_transactions_section">Transactions</string>
+    <string name="account_transactions_empty">No transactions on this account yet.</string>
+    <string name="account_not_found">This account no longer exists.</string>
+    <string name="account_back_to_list">Back to Accounts</string>
+    <string name="account_detail_load_error">Couldn\'t load this account.</string>
+
+    <!-- Account form (Requirements 66–69) -->
+    <string name="account_form_add_title">Add account</string>
+    <string name="account_form_edit_title">Edit account</string>
+    <string name="account_form_name">Account name</string>
+    <string name="account_form_type">Account type</string>
+    <string name="account_form_type_locked_helper">Account type can\'t switch between asset, credit, and loan while transactions exist.</string>
+    <string name="account_form_provider">Bank or provider</string>
+    <string name="account_form_provider_suggestions">Show suggested providers</string>
+    <string name="account_form_last4">Last 4 digits</string>
+    <string name="account_form_last4_helper">Optional · Shown as **** 1234</string>
+    <string name="account_form_last4_prefix">****\u0020</string>
+    <string name="account_form_current_balance">Current balance</string>
+    <string name="account_form_balance_positive">Positive (+)</string>
+    <string name="account_form_balance_negative">Negative (−)</string>
+    <string name="account_form_credit_limit">Credit limit</string>
+    <string name="account_form_mode_outstanding">Outstanding</string>
+    <string name="account_form_mode_available">Available credit</string>
+    <string name="account_form_outstanding">Outstanding amount</string>
+    <string name="account_form_available_credit">Available credit</string>
+    <string name="account_form_anchor_note">Starting balance as of now. No transaction is written.</string>
+    <string name="account_form_edit_balance_note">Use Adjust Balance on the account screen to change the balance.</string>
+    <string name="account_form_principal">Original principal (optional)</string>
+    <string name="account_form_billing_section">Billing cycle (optional)</string>
+    <string name="account_form_statement_date">Statement date</string>
+    <string name="account_form_choose_date">Choose date</string>
+    <string name="account_form_clear_date">Clear statement date</string>
+    <string name="account_form_statement_helper">Repeats monthly on this day. Does not change balances.</string>
+    <string name="account_form_due_day">Payment due day (1–31)</string>
+    <string name="account_form_due_day_helper">Optional · Falls on the last day in shorter months.</string>
+    <string name="account_form_aliases_section">Notification aliases (optional)</string>
+    <string name="account_form_linked_apps">Linked apps</string>
+    <string name="account_form_pick_apps">Choose apps</string>
+    <string name="account_form_keywords">Keywords</string>
+    <string name="account_form_keyword_hint">Keyword</string>
+    <string name="account_form_keyword_add">Add</string>
+    <string name="account_form_remove_alias">Remove %1$s</string>
+    <string name="account_form_apps_sheet_title">Linked apps</string>
+    <string name="account_form_apps_done">Done</string>
+    <string name="account_form_discard_title">Discard changes?</string>
+    <string name="account_form_error_name">Enter an account name</string>
+    <string name="account_form_error_provider">Enter a bank or provider</string>
+    <string name="account_form_error_last4">Enter exactly 4 digits</string>
+    <string name="account_form_error_balance">Enter the current balance</string>
+    <string name="account_form_error_outstanding">Enter the outstanding amount</string>
+    <string name="account_form_error_available">Enter available credit</string>
+    <string name="account_form_error_credit_limit">Enter a credit limit greater than 0</string>
+    <string name="account_form_error_principal">Original principal must be greater than 0</string>
+    <string name="account_form_error_due_day">Enter a day from 1 to 31</string>
+    <string name="account_form_error_available_type">Available credit applies to credit cards and BNPL only</string>
+    <string name="account_form_error_type_locked">Type cannot change between asset, credit, and loan while the account has transactions</string>
+
+    <!-- Adjust Balance (UI.md §P2.4.1, Requirement 71) -->
+    <string name="account_adjust_balance">Adjust Balance</string>
+    <string name="adjust_dialog_title">Adjust Balance</string>
+    <string name="adjust_current_balance">Current balance: %1$s</string>
+    <string name="adjust_current_outstanding">Current outstanding: %1$s</string>
+    <string name="adjust_current_in_credit">Currently in credit: %1$s</string>
+    <string name="adjust_current_available">Available credit: %1$s</string>
+    <string name="adjust_label_balance">Actual balance</string>
+    <string name="adjust_label_outstanding">Actual outstanding</string>
+    <string name="adjust_label_available">Actual available credit</string>
+    <string name="adjust_preview_current_balance">Current balance</string>
+    <string name="adjust_preview_new_balance">New balance</string>
+    <string name="adjust_preview_current_outstanding">Current outstanding</string>
+    <string name="adjust_preview_new_outstanding">New outstanding</string>
+    <string name="adjust_preview_current_available">Current available credit</string>
+    <string name="adjust_preview_new_available">New available credit</string>
+    <string name="adjust_preview_difference">Difference</string>
+    <string name="adjust_preview_entry">Writes a Balance Adjustment of %1$s. Excluded from monthly Income and Expenses.</string>
+    <string name="adjust_preview_no_entry_asset">Matches current balance. Updates the anchor time with no adjustment entry.</string>
+    <string name="adjust_preview_no_entry_debt">Matches current outstanding. Updates the anchor time with no adjustment entry.</string>
+    <plurals name="adjust_history_only_notice">
+        <item quantity="one">%1$d existing transaction on this account will become history only so your balance matches.</item>
+        <item quantity="other">%1$d existing transactions on this account will become history only so your balance matches.</item>
+    </plurals>
+    <string name="adjust_error_empty">Enter a valid amount</string>
+    <string name="adjust_error_too_large">That amount is too large.</string>
+    <string name="adjust_error_credit_limit_missing">Set a credit limit first</string>
+    <string name="adjust_error_failed">Couldn\'t adjust balance. Nothing was changed.</string>
+    <string name="adjust_applied_asset">Balance adjusted to %1$s (%2$s)</string>
+    <string name="adjust_applied_asset_no_entry">Balance adjusted to %1$s · No adjustment entry</string>
+    <string name="adjust_applied_debt">Balance adjusted · %1$s (%2$s)</string>
+    <string name="adjust_applied_debt_no_entry">Balance adjusted · %1$s · No adjustment entry</string>
+    <string name="adjust_applied_available">Balance adjusted · Available %1$s (%2$s)</string>
+    <string name="adjust_applied_available_no_entry">Balance adjusted · Available %1$s · No adjustment entry</string>
+
+    <!-- Archive & Delete (UI.md §P2.2, §P2.4, §P2.4.3, Requirement 73) -->
+    <string name="accounts_all_archived_title">All your accounts are archived.</string>
+    <string name="accounts_section_archived">Archived (%1$d)</string>
+    <string name="accounts_archived_collapsed">Collapsed</string>
+    <string name="accounts_archived_expanded">Expanded</string>
+    <string name="account_badge_archived">Archived</string>
+    <string name="account_more_actions">More options</string>
+    <string name="account_action_archive">Archive</string>
+    <string name="account_action_restore">Restore</string>
+    <string name="account_action_delete">Delete</string>
+    <string name="account_archived_banner">This account is archived. It is excluded from net worth, pickers, and matching.</string>
+    <string name="account_archived">Account archived</string>
+    <string name="account_restored">Account restored</string>
+    <string name="account_deleted">Account deleted</string>
+    <plurals name="account_deleted_unassigned">
+        <item quantity="one">Account deleted. %1$d transaction is now Unassigned.</item>
+        <item quantity="other">Account deleted. %1$d transactions are now Unassigned.</item>
+    </plurals>
+    <string name="account_update_failed">Couldn\'t update account. Nothing was changed.</string>
+
+    <string name="account_archive_title">Archive %1$s?</string>
+    <plurals name="account_archive_body_with_tx">
+        <item quantity="one">Keeps your %1$d transaction and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+        <item quantity="other">Keeps your %1$d transactions and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+    </plurals>
+    <string name="account_archive_body_empty">Removes this account from pickers, matching, and net worth. You can restore it anytime.</string>
+    <string name="account_archive_balance_asset">Current balance: %1$s. Archiving removes it from your net worth totals.</string>
+    <string name="account_archive_balance_debt">Current outstanding: %1$s. Archiving removes it from your net worth totals.</string>
+    <string name="account_archive_balance_credit">Currently in credit: %1$s. Archiving removes it from your net worth totals.</string>
+
+    <string name="account_delete_title">Delete %1$s?</string>
+    <string name="account_delete_empty_body">This account and its aliases will be permanently deleted. This can\'t be undone.</string>
+    <string name="account_delete_balance_asset">Its balance of %1$s will be removed from your net worth totals.</string>
+    <string name="account_delete_balance_debt">Its outstanding amount of %1$s will be removed from your net worth totals.</string>
+    <string name="account_delete_balance_credit">Its credit of %1$s will be removed from your net worth totals.</string>
+
+    <string name="account_retire_title">Retire %1$s?</string>
+    <string name="account_retire_balance_asset">Current balance: %1$s. Archiving or deleting removes it from your net worth totals.</string>
+    <string name="account_retire_balance_debt">Current outstanding: %1$s. Archiving or deleting removes it from your net worth totals.</string>
+    <string name="account_retire_balance_credit">Currently in credit: %1$s. Archiving or deleting removes it from your net worth totals.</string>
+    <plurals name="account_retire_body">
+        <item quantity="one">Archive (recommended) keeps your %1$d transaction and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+        <item quantity="other">Archive (recommended) keeps your %1$d transactions and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+    </plurals>
+    <string name="account_retire_delete_unassign">Delete and unassign transactions</string>
+
+    <string name="account_delete_unassign_balance_asset">Current balance: %1$s. Deleting removes it from your net worth totals.</string>
+    <string name="account_delete_unassign_balance_debt">Current outstanding: %1$s. Deleting removes it from your net worth totals.</string>
+    <string name="account_delete_unassign_balance_credit">Currently in credit: %1$s. Deleting removes it from your net worth totals.</string>
+    <plurals name="account_unassign_count">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <plurals name="account_adjustment_count">
+        <item quantity="one">%1$d Balance Adjustment entry</item>
+        <item quantity="other">%1$d Balance Adjustment entries</item>
+    </plurals>
+    <string name="account_delete_unassign_body_both">%1$s will become Unassigned. %2$s and this account\'s aliases will be deleted. This can\'t be undone.</string>
+    <string name="account_delete_unassign_body_ordinary_only">%1$s will become Unassigned. This account\'s aliases will be deleted. This can\'t be undone.</string>
+    <string name="account_delete_unassign_body_adjustments_only">%1$s and this account\'s aliases will be deleted. This can\'t be undone.</string>
+    <string name="account_delete_unassign_confirm">Delete &amp; unassign</string>
 </resources>

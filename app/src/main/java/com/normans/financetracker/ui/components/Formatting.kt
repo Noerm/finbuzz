@@ -35,6 +35,13 @@ class Formatting(
     fun signed(minor: Long, type: TxType): String =
         amount(minor, if (type == TxType.INCOME) SignStyle.INCOME else SignStyle.EXPENSE)
 
+    /** Signed delta for previews and applied adjustments: `+`, `−`, or no sign for zero. */
+    fun signedDelta(minor: Long): String = when {
+        minor > 0L -> amount(minor, SignStyle.INCOME)
+        minor < 0L -> amount(minor, SignStyle.EXPENSE)
+        else -> amount(0L, SignStyle.NONE)
+    }
+
     companion object {
         val Default: Formatting
             get() = Formatting(Locale.getDefault(), CurrencyCatalog.get("MYR"), false, ZoneId::systemDefault)
@@ -58,6 +65,24 @@ fun MoneyText(
         modifier = modifier,
         style = style,
         color = if (type == TxType.INCOME) colors.income else colors.expense,
+        maxLines = 1,
+    )
+}
+
+/** Neutral, unsigned amount used for Balance Adjustments and similar non-directional figures. */
+@Composable
+fun NeutralMoneyText(
+    amountMinor: Long,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val f = LocalFormatting.current
+    Text(
+        text = f.amount(amountMinor, SignStyle.NONE),
+        modifier = modifier,
+        style = style,
+        color = color,
         maxLines = 1,
     )
 }

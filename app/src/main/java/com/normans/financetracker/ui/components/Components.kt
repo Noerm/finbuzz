@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -139,6 +140,10 @@ private fun SummaryFigure(label: String, value: String, income: Boolean) {
 /**
  * One transaction: category icon, title, `Tue 8 Dec · Groceries · via GrabPay`, signed amount.
  * Imported and captured rows carry a small source glyph. Read aloud as one label (UI.md §1).
+ *
+ * Balance Adjustment rows (`tx.isAdjustment`) render neutrally with no sign, no income/expense
+ * colour or spoken label, titled "Balance Adjustment", and never show the not-counted note.
+ * Ordinary rows with [notCounted] true are muted and labelled as not counted in the account balance.
  */
 @Composable
 fun TransactionRow(
@@ -146,23 +151,58 @@ fun TransactionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = Color.Transparent,
+    notCounted: Boolean = false,
 ) {
     val f = LocalFormatting.current
     val tx = row.tx
+    val spokenAmount = f.amount(tx.amountMinor, SignStyle.NONE)
+    val spokenDate = f.dates.spokenDate(tx.localDate)
+
+    if (tx.isAdjustment) {
+        val adjustmentTitle = stringResource(R.string.row_balance_adjustment)
+        val spoken = stringResource(R.string.row_spoken_adjustment, spokenAmount, spokenDate)
+        ListItem(
+            modifier = modifier
+                .clickable(onClick = onClick)
+                .clearAndSetSemantics { contentDescription = spoken },
+            colors = ListItemDefaults.colors(containerColor = containerColor),
+            leadingContent = {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            supportingContent = {
+                Text(f.dates.rowDate(tx.localDate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            trailingContent = { NeutralMoneyText(tx.amountMinor) },
+        ) { Text(adjustmentTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        return
+    }
+
     val separator = stringResource(R.string.row_separator)
     val supporting = buildList {
         add(f.dates.rowDate(tx.localDate))
         row.categoryName?.let(::add)
         if (tx.source == TxSource.NOTIFICATION && tx.sourceApp != null) add(stringResource(R.string.row_via, tx.sourceApp))
     }.joinToString(separator)
-    val spokenAmount = f.amount(tx.amountMinor, SignStyle.NONE)
-    val spokenDate = f.dates.spokenDate(tx.localDate)
     val spoken = stringResource(
         if (tx.type == TxType.INCOME) R.string.row_spoken_income else R.string.row_spoken_expense,
         tx.title,
         spokenAmount,
         spokenDate,
-    ) + (row.categoryName?.let { stringResource(R.string.row_spoken_category, it) } ?: "")
+    ) + (row.categoryName?.let { stringResource(R.string.row_spoken_category, it) } ?: "") +
+        if (notCounted) stringResource(R.string.row_spoken_not_counted) else ""
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     ListItem(
         modifier = modifier
@@ -176,34 +216,64 @@ fun TransactionRow(
                 Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(
+                        if (notCounted) MaterialTheme.colorScheme.surfaceContainerHighest
+                        else MaterialTheme.colorScheme.secondaryContainer,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     CategoryIcons.forKey(row.categoryKey),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = if (notCounted) mutedColor else MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
         },
         supportingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (tx.source != TxSource.MANUAL) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        CategoryIcons.forSource(tx.source),
-                        contentDescription = stringResource(
-                            if (tx.source == TxSource.IMPORT) R.string.source_imported else R.string.source_captured,
-                        ),
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (tx.source != TxSource.MANUAL) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            CategoryIcons.forSource(tx.source),
+                            contentDescription = stringResource(
+                                if (tx.source == TxSource.IMPORT) R.string.source_imported else R.string.source_captured,
+                            ),
+                            modifier = Modifier.size(16.dp),
+                            tint = mutedColor,
+                        )
+                    }
+                }
+                if (notCounted) {
+                    Text(
+                        stringResource(R.string.account_row_not_counted),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mutedColor,
                     )
                 }
             }
         },
-        trailingContent = { MoneyText(tx.amountMinor, tx.type) },
-    ) { Text(tx.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        trailingContent = {
+            if (notCounted) {
+                Text(
+                    text = f.signed(tx.amountMinor, tx.type),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = mutedColor,
+                    maxLines = 1,
+                )
+            } else {
+                MoneyText(tx.amountMinor, tx.type)
+            }
+        },
+    ) {
+        Text(
+            tx.title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (notCounted) mutedColor else Color.Unspecified,
+        )
+    }
 }
 
 /** Material 3 confirmation dialog used for delete, currency change, and discards (UI.md §1). */
