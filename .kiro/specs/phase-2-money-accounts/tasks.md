@@ -5,7 +5,7 @@ Four slices, one per milestone, each usable on its own. Every task has one owner
 Within a slice, Kiro's tasks come first, and are merged into `main` before agy writes that slice's screens. The checkpoint comes last. Task 7.0 can run alongside Kiro. Branches, merge order, and the handoff format are in `agents/phase-2-handoff.md`.
 
 - [ ] 7. Slice 7 (M1): accounts, anchored balances, Adjust Balance
-  - [ ] 7.0 **[agy]** Screen plan for every Phase 2 screen and state, saved in `UI.md` after the person approves it. _Requirements: 66–95_
+  - [x] 7.0 **[agy]** Screen plan for every Phase 2 screen and state, saved in `UI.md` after the person approves it. _Requirements: 66–95_
   - [ ] 7.1 **[Kiro]** Add a "Phase 2" section to `PRD.md` §14 with the behaviour and acceptance lines, leaving Phase 1 text alone. _Convention, `docs/README.md`_
   - [ ] 7.2 **[Kiro]** Schema 4: `accounts`, `account_matchers`, the five account columns, `3 → 4` migration test. _Requirements: 96.1, 96.2_
   - [ ] 7.3 **[Kiro]** Balance math in `account/`, pure Kotlin, with the aggregate query. _Requirements: 70_
