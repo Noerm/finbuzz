@@ -40,10 +40,10 @@ export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"                  # or set sdk.di
 
 Unit test results are in `app/build/test-results/testDebugUnitTest/`.
 
-Device tests run **only on the test emulator**, `Pixel_3a_API_36_extension_level_17_x86_64`, started headless and read-only. `OfflineEndToEndTest` deletes the app's database, so never run them on a phone or emulator that holds real data.
+Device tests run **only on the test emulator**, `finbuzz_test` (an empty Android 36 `google_apis` x86_64 AVD), started headless. It replaces `Pixel_3a_API_36_extension_level_17_x86_64`, which no longer exists. `OfflineEndToEndTest` deletes the app's database, so never run them on a phone or emulator that holds real data.
 
 ```
-emulator -avd Pixel_3a_API_36_extension_level_17_x86_64 -port 5580 -read-only -no-snapshot-save -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+emulator -avd finbuzz_test -port 5580 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
 ANDROID_SERIAL=emulator-5580 ./gradlew :app:connectedDebugAndroidTest
 adb -s emulator-5580 emu kill
 ```
@@ -54,6 +54,8 @@ Wait until the emulator has settled before timing tests; the first minutes after
 
 - Room needs real-time waits in unit tests: run them in `withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(...) }`.
 - Robolectric runs in the en-US locale, so a launched app seeds USD; `TestDb` seeds MYR. Lazy-list Compose tests need `@Config(qualifiers = "w411dp-h891dp-xxhdpi")` and `compose.waitForIdle()` before `waitUntil`.
+- Under Robolectric, a text field inside a dialog never goes idle when the test sets width and height qualifiers ("Compose did not get idle", then the run can hang). Use `@Config(qualifiers = "xxhdpi")` for those tests.
+- Work that resumes on the main looper after a database thread is not always run by `waitUntil`. When waiting for a callback or a view model value, idle the looper inside the condition: `shadowOf(Looper.getMainLooper()).idle()`.
 - minSdk 26: avoid `LocalDate.ofInstant` and `BigInteger.longValueExact` (lint `NewApi`).
 - In a Kotlin raw string, a literal `$` is written `${'$'}`.
 - Inside a property getter, `field` is the backing field. Name properties `headerField`, not `field`.
