@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * Task 6.6: a version 2 database, built from the exported 2.json, opens as version 3 through the
@@ -154,6 +155,17 @@ class MigrationTest {
 
             // Requirement 96.2: with no account added, the Phase 1 balance is unchanged (500000 - 1250).
             assertEquals(498750L, room.transactions().balance().first())
+
+            // Requirement 96.2: the month totals are unchanged too. Both rows are on 2026-12-11 (epoch day 20798).
+            val month = YearMonth.of(2026, 12)
+            val totals = room.transactions().monthTotals(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay()).first()
+            assertEquals(MonthTotals(rowCount = 2, incomeMinor = 500000L, expenseMinor = 1250L), totals)
+            // A month with no rows stays empty.
+            val november = YearMonth.of(2026, 11)
+            assertEquals(
+                MonthTotals.EMPTY,
+                room.transactions().monthTotals(november.atDay(1).toEpochDay(), november.atEndOfMonth().toEpochDay()).first(),
+            )
 
             // The new columns are empty or false on old rows.
             assertNull(coffee.accountId)

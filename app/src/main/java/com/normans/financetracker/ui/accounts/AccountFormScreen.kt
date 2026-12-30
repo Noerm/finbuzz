@@ -167,6 +167,7 @@ fun AccountFormScreen(
                 onDueDay = vm::setDueDayText,
                 onToggleAppAlias = vm::toggleAppAlias,
                 onAddKeywordAlias = vm::addKeywordAlias,
+                onKeywordTextChanged = vm::onKeywordTextChanged,
                 onRemoveAlias = vm::removeAlias,
                 onSave = { vm.save(f.currency) },
                 onCancel = leave,
@@ -213,6 +214,7 @@ private fun AccountFormBody(
     onDueDay: (String) -> Unit,
     onToggleAppAlias: (String) -> Unit,
     onAddKeywordAlias: (String) -> Boolean,
+    onKeywordTextChanged: () -> Unit,
     onRemoveAlias: (AccountAlias) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
@@ -237,14 +239,22 @@ private fun AccountFormBody(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Account name (required)
-        val nameError = AccountFieldError.NAME_BLANK in state.fieldErrors
+        val nameBlank = AccountFieldError.NAME_BLANK in state.fieldErrors
+        val nameNumber = AccountFieldError.NAME_HAS_FULL_NUMBER in state.fieldErrors
+        val nameError = nameBlank || nameNumber
         OutlinedTextField(
             value = fields.name,
             onValueChange = onName,
             label = { Text(stringResource(R.string.account_form_name)) },
             isError = nameError,
             supportingText = if (nameError) {
-                { Text(stringResource(R.string.account_form_error_name)) }
+                {
+                    Text(
+                        stringResource(
+                            if (nameNumber) R.string.account_form_error_full_number else R.string.account_form_error_name,
+                        ),
+                    )
+                }
             } else {
                 null
             },
@@ -297,9 +307,21 @@ private fun AccountFormBody(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-            } else if (state.typeFamilyLocked) {
+            } else if (AccountFieldError.TYPE_SIDE_LOCKED in state.fieldErrors) {
                 Text(
-                    text = stringResource(R.string.account_form_type_locked_helper),
+                    text = stringResource(R.string.account_form_error_type_side_locked),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else if (state.typeRestricted) {
+                Text(
+                    text = stringResource(
+                        if (state.typeFamilyLocked) {
+                            R.string.account_form_type_locked_helper
+                        } else {
+                            R.string.account_form_error_type_side_locked
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("account_type_locked_helper"),
@@ -308,7 +330,9 @@ private fun AccountFormBody(
         }
 
         // Bank or provider (required; suggestions + custom text)
-        val providerError = AccountFieldError.PROVIDER_BLANK in state.fieldErrors
+        val providerBlank = AccountFieldError.PROVIDER_BLANK in state.fieldErrors
+        val providerNumber = AccountFieldError.PROVIDER_HAS_FULL_NUMBER in state.fieldErrors
+        val providerError = providerBlank || providerNumber
         Box(Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = fields.provider,
@@ -316,7 +340,13 @@ private fun AccountFormBody(
                 label = { Text(stringResource(R.string.account_form_provider)) },
                 isError = providerError,
                 supportingText = if (providerError) {
-                    { Text(stringResource(R.string.account_form_error_provider)) }
+                    {
+                        Text(
+                            stringResource(
+                                if (providerNumber) R.string.account_form_error_full_number else R.string.account_form_error_provider,
+                            ),
+                        )
+                    }
                 } else {
                     null
                 },
@@ -649,6 +679,7 @@ private fun AccountFormBody(
                     keywordInput = ""
                 }
             }
+            val keywordNumberError = AccountFieldError.KEYWORD_HAS_FULL_NUMBER in state.fieldErrors
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -656,8 +687,17 @@ private fun AccountFormBody(
             ) {
                 OutlinedTextField(
                     value = keywordInput,
-                    onValueChange = { keywordInput = it },
+                    onValueChange = {
+                        keywordInput = it
+                        onKeywordTextChanged()
+                    },
                     label = { Text(stringResource(R.string.account_form_keyword_hint)) },
+                    isError = keywordNumberError,
+                    supportingText = if (keywordNumberError) {
+                        { Text(stringResource(R.string.account_form_error_full_number)) }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { addCurrentKeyword() }),

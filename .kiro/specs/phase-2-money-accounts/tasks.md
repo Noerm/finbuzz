@@ -16,7 +16,9 @@ Within a slice, Kiro's tasks come first, and are merged into `main` before agy w
   - [x] 7.5b **[agy]** Adjust Balance dialog and the read-only adjustment entry. _Requirements: 71_
   - [x] 7.6 **[agy]** Account field on the form, Save… from Needs review, and detail. _Requirements: 72_
   - [x] 7.7b **[agy]** Archive and delete dialogs. _Requirements: 73_
-  - [ ] 7.8 **[Kiro]** Checkpoint: slice 7.
+  - [x] 7.8 **[Kiro]** Checkpoint: slice 7.
+    - Still open until later slices: pausing recurring bills (73.5, slice 10), and keeping archived accounts out of net worth and matching (73.3, slices 8 and 9).
+    - For slice 8: unassigning on delete must not leave a transfer with both sides empty (74.3).
 
 - [ ] 8. Slice 8 (M2): transfers, statement import, net worth
   - [ ] 8.1 **[Kiro]** Add `TxType.TRANSFER` and audit every use of `TxType`, `ui/` included. _Requirements: 74, 76_

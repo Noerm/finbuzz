@@ -54,15 +54,19 @@ Sources, in order of authority:
 3. WHEN the person adds an asset account, THE App SHALL require its current balance, which MAY be zero or negative.
 4. THE App SHALL store the stated balance as the anchor, with the time of saving as `balance_as_of`, and SHALL NOT write a transaction for it.
 5. THE edit form SHALL NOT change the balance. Adjust Balance is the only way to change it.
-6. WHILE an account has transactions, THE App SHALL NOT allow its type to change between asset, revolving, and loan.
-7. All accounts SHALL use the active currency.
+6. THE edit form SHALL limit the account type as follows, and THE App SHALL enforce the same limit when it saves:
+   - WHILE the account has transactions, the type SHALL stay in its family (asset, revolving, or loan).
+   - WHILE the account has no transactions and its stored balance is not zero, the type MAY change only on the same side: asset to asset, or revolving and loan with each other. Moving between money you have and money you owe is not allowed.
+   - WHILE the account has no transactions and its stored balance is zero, the type MAY change to any type.
+   WHEN the choice is limited, THE edit form SHALL offer only the allowed types and SHALL say why: with transactions, "Account type can't switch between asset, credit, and loan while transactions exist."; otherwise, "To switch between money you have and money you owe, delete this account and add it again."
+7. All accounts SHALL use the active currency. WHEN the person changes the currency and there are ledger rows or any account (archived ones included), THE App SHALL ask for confirmation first, and SHALL NOT convert any amount. WHEN only accounts exist, THE example amount in the confirmation SHALL come from an account balance.
 
 ### Requirement 67: Only the last four digits are stored
 
 **User Story:** As a privacy-conscious person, I want the app to hold no full account numbers.
 
 1. THE account form SHALL accept an optional account or card number of exactly four digits, labelled "Last 4 digits".
-2. THE App SHALL NOT store, display, or log a full account or card number.
+2. THE App SHALL NOT store, display, or log a full account or card number. THE App SHALL refuse an account name, bank or provider, or keyword alias that contains 8 or more digits in a run, where a single space, non-breaking space, hyphen, or dot between two digits does not break the run, with the message "Don't enter a full account or card number. Use Last 4 digits." The add and the edit SHALL both refuse it, the form SHALL show the message on the field, and a keyword SHALL be refused when the person adds it. App aliases are package names and SHALL NOT be checked.
 3. THE App SHALL show the digits as `**** 1234`.
 
 ### Requirement 68: Revolving credit

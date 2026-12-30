@@ -68,9 +68,84 @@ enum class AccountFieldError {
 
     /** Edit only: the type would move between asset, revolving, and loan while the account has transactions (66.6). */
     TYPE_FAMILY_LOCKED,
+
+    /**
+     * Edit only: the account has no transactions but a stored balance that is not zero, and the type
+     * would move between money you have (asset) and money you owe (revolving, loan) (66.6).
+     */
+    TYPE_SIDE_LOCKED,
+
+    /** The name has 8 or more digits in a run (67.2). */
+    NAME_HAS_FULL_NUMBER,
+
+    /** The bank or provider has 8 or more digits in a run (67.2). */
+    PROVIDER_HAS_FULL_NUMBER,
+
+    /** A keyword alias has 8 or more digits in a run (67.2). */
+    KEYWORD_HAS_FULL_NUMBER,
 }
 
 object AccountRules {
+    /** Eight or more digits in a run are taken to be a full account or card number (Requirement 67.2). */
+    const val FULL_NUMBER_DIGITS = 8
+
+    /** Single separators that do not break a run of digits: space, non-breaking space, hyphen, dot. */
+    private val NUMBER_SEPARATORS = charArrayOf(' ', '\u00A0', '-', '.')
+
+    /**
+     * True when [text] has [FULL_NUMBER_DIGITS] or more digits in a run. One space, non-breaking space,
+     * hyphen or dot between two digits does not break the run; two separators in a row, or any other
+     * character, do (Requirement 67.2).
+     */
+    fun hasFullNumber(text: String): Boolean {
+        var digits = 0
+        var afterSeparator = false
+        for (c in text) {
+            when {
+                c.isDigit() -> {
+                    digits++
+                    afterSeparator = false
+                    if (digits >= FULL_NUMBER_DIGITS) return true
+                }
+                digits > 0 && !afterSeparator && c in NUMBER_SEPARATORS -> afterSeparator = true
+                else -> {
+                    digits = 0
+                    afterSeparator = false
+                }
+            }
+        }
+        return false
+    }
+
+    /** True when any keyword alias has a full number. App aliases are package names and are not checked. */
+    fun hasFullNumberKeyword(aliases: List<AccountAlias>): Boolean =
+        aliases.any { it.kind == MatcherKind.KEYWORD && hasFullNumber(it.value) }
+
+    /**
+     * The types an edit may choose for an account now of type [current] (Requirement 66.6). With
+     * transactions: the same family only. With none and a stored balance that is not zero: the same
+     * side only, so asset to asset, or revolving and loan with each other. With none and a zero stored
+     * balance: any type. Always includes [current].
+     */
+    fun allowedTypes(current: AccountType, hasTransactions: Boolean, anchorMinor: Long): List<AccountType> = when {
+        hasTransactions -> AccountType.entries.filter { it.family == current.family }
+        anchorMinor != 0L -> AccountType.entries.filter { it.family.isDebt == current.family.isDebt }
+        else -> AccountType.entries.toList()
+    }
+
+    /** The error for moving from [current] to [target], or null when the move is allowed (Requirement 66.6). */
+    fun typeChangeError(
+        current: AccountType,
+        target: AccountType,
+        hasTransactions: Boolean,
+        anchorMinor: Long,
+    ): AccountFieldError? = when {
+        target.family == current.family -> null
+        hasTransactions -> AccountFieldError.TYPE_FAMILY_LOCKED
+        target !in allowedTypes(current, hasTransactions, anchorMinor) -> AccountFieldError.TYPE_SIDE_LOCKED
+        else -> null
+    }
+
     /** Trims text, blanks to null, clears the fields that do not apply to the type, and tidies aliases. */
     fun clean(form: AccountForm): AccountForm {
         val family = form.type.family
@@ -88,13 +163,15 @@ object AccountRules {
 
     /**
      * Field errors of a form already passed through [clean]. [requireOpening] is true when adding.
-     * The type-family lock needs the database and is added by the repository.
+     * The type lock needs the database and is added by the repository ([typeChangeError]).
      */
     fun validate(form: AccountForm, opening: OpeningBalance?, requireOpening: Boolean): List<AccountFieldError> {
         val family = form.type.family
         return buildList {
             if (form.name.isEmpty()) add(AccountFieldError.NAME_BLANK)
+            else if (hasFullNumber(form.name)) add(AccountFieldError.NAME_HAS_FULL_NUMBER)
             if (form.provider.isEmpty()) add(AccountFieldError.PROVIDER_BLANK)
+            else if (hasFullNumber(form.provider)) add(AccountFieldError.PROVIDER_HAS_FULL_NUMBER)
             if (form.last4 != null && !isFourDigits(form.last4)) add(AccountFieldError.LAST4_NOT_FOUR_DIGITS)
             if (family == AccountFamily.REVOLVING && (form.creditLimitMinor ?: 0L) <= 0L) {
                 add(AccountFieldError.CREDIT_LIMIT_INVALID)
@@ -103,6 +180,7 @@ object AccountRules {
                 add(AccountFieldError.PRINCIPAL_NOT_POSITIVE)
             }
             if (form.dueDay != null && form.dueDay !in 1..31) add(AccountFieldError.DUE_DAY_OUT_OF_RANGE)
+            if (hasFullNumberKeyword(form.aliases)) add(AccountFieldError.KEYWORD_HAS_FULL_NUMBER)
             if (requireOpening) {
                 if (opening == null) {
                     add(AccountFieldError.BALANCE_MISSING)

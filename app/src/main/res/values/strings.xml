@@ -436,6 +436,8 @@
     <string name="account_form_error_due_day">Enter a day from 1 to 31</string>
     <string name="account_form_error_available_type">Available credit applies to credit cards and BNPL only</string>
     <string name="account_form_error_type_locked">Type cannot change between asset, credit, and loan while the account has transactions</string>
+    <string name="account_form_error_type_side_locked">To switch between money you have and money you owe, delete this account and add it again.</string>
+    <string name="account_form_error_full_number">Don\'t enter a full account or card number. Use Last 4 digits.</string>
 
     <!-- Adjust Balance (UI.md §P2.4.1, Requirement 71) -->
     <string name="account_adjust_balance">Adjust Balance</string>

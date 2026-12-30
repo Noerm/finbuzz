@@ -407,7 +407,7 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
             }
             composable<CurrencyPickerRoute> {
                 val vm: CurrencyPickerViewModel = viewModel(
-                    factory = viewModelFactory { initializer { CurrencyPickerViewModel(container.settings, container.ledger) } },
+                    factory = viewModelFactory { initializer { CurrencyPickerViewModel(container.settings, container.ledger, container.accounts) } },
                 )
                 CurrencyPickerScreen(
                     vm = vm,

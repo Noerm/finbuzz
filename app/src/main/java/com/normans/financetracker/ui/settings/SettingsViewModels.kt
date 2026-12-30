@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.normans.financetracker.R
 import com.normans.financetracker.core.money.CurrencyCatalog
 import com.normans.financetracker.core.money.CurrencyInfo
+import com.normans.financetracker.data.AccountRepository
 import com.normans.financetracker.data.AppSettings
 import com.normans.financetracker.data.CategoryRepository
 import com.normans.financetracker.data.LedgerRepository
@@ -76,12 +77,14 @@ sealed interface PickerEvent {
 }
 
 /**
- * Picks the one ledger currency. With rows stored, the person confirms first; the switch changes only
- * the code and symbol position and never converts amounts (PRD §8.4; UI.md §9 option (a)).
+ * Picks the one ledger currency. With ledger rows or any account stored (archived ones too), the person
+ * confirms first; the switch changes only the code and symbol position and never converts amounts
+ * (PRD §8.4; UI.md §9 option (a); Requirement 66.7). [accounts] is null only in Phase 1 tests.
  */
 class CurrencyPickerViewModel(
     private val settings: SettingsRepository,
     private val ledger: LedgerRepository,
+    private val accounts: AccountRepository? = null,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val pending = MutableStateFlow<PendingSwitch?>(null)
@@ -104,11 +107,20 @@ class CurrencyPickerViewModel(
                 _events.send(PickerEvent.Done)
                 return@launch
             }
-            if (!ledger.hasAny().first()) {
+            val hasRows = ledger.hasAny().first()
+            val accountBalances = accounts?.observeAccounts(includeArchived = true)?.first().orEmpty()
+            if (!hasRows && accountBalances.isEmpty()) {
                 apply(currency)
             } else {
-                val balance = ledger.balance().first()
-                val example = if (balance != 0L) balance else ledger.latestAmount() ?: 0L
+                val example = if (hasRows) {
+                    val balance = ledger.balance().first()
+                    if (balance != 0L) balance else ledger.latestAmount() ?: 0L
+                } else {
+                    // Only accounts exist: the first account (oldest first) whose balance or outstanding amount is not zero.
+                    accountBalances.firstNotNullOfOrNull { a ->
+                        (a.balance.balanceMinor ?: a.balance.outstandingMinor)?.takeIf { it != 0L }
+                    } ?: 0L
+                }
                 pending.value = PendingSwitch(currency, example)
             }
         }

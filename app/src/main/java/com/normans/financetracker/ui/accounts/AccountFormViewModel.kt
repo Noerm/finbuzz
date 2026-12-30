@@ -61,6 +61,8 @@ data class AccountFormUiState(
     val loaded: Boolean = true,
     val notFound: Boolean = false,
     val typeFamilyLocked: Boolean = false,
+    /** Edit: no transactions but a stored balance that is not zero, so only the same side is offered (66.6). */
+    val typeSideLocked: Boolean = false,
     val saving: Boolean = false,
     val providerSuggestions: List<String> = emptyList(),
     val installedApps: List<InstalledApp> = emptyList(),
@@ -87,12 +89,16 @@ data class AccountFormUiState(
                 )
         }
 
+    /** The types the type menu offers (Requirement 66.6). Every type on Add. */
     val allowedTypes: List<AccountType>
-        get() = if (typeFamilyLocked) {
-            AccountType.entries.filter { it.family == fields.type.family }
-        } else {
-            AccountType.entries
+        get() = when {
+            typeFamilyLocked -> AccountType.entries.filter { it.family == fields.type.family }
+            typeSideLocked -> AccountType.entries.filter { it.family.isDebt == fields.type.family.isDebt }
+            else -> AccountType.entries
         }
+
+    /** True when the type menu is limited, so the form shows the helper line. */
+    val typeRestricted: Boolean get() = typeFamilyLocked || typeSideLocked
 }
 
 sealed interface AccountFormEvent {
@@ -141,6 +147,7 @@ class AccountFormViewModel(
         if (editId != null) {
             viewModelScope.launch {
                 val locked = accounts.isTypeFamilyLocked(editId)
+                val sideLocked = accounts.isTypeSideLocked(editId)
                 if (!handle.contains(KEY_TYPE)) {
                     val existing = accounts.observeAccount(editId).first()
                     if (existing == null) {
@@ -167,7 +174,7 @@ class AccountFormViewModel(
                     )
                     refreshProviderSuggestions(a.provider)
                 }
-                _state.update { it.copy(loaded = true, typeFamilyLocked = locked) }
+                _state.update { it.copy(loaded = true, typeFamilyLocked = locked, typeSideLocked = sideLocked) }
             }
         }
     }
@@ -175,11 +182,12 @@ class AccountFormViewModel(
     fun setName(text: String) {
         edit { it.copy(name = text) }
         clearError(AccountFieldError.NAME_BLANK)
+        clearError(AccountFieldError.NAME_HAS_FULL_NUMBER)
     }
 
     fun setType(type: AccountType) {
         val s = _state.value
-        if (s.typeFamilyLocked && type.family != s.fields.type.family) return
+        if (type !in s.allowedTypes) return
         edit { fields ->
             fields.copy(
                 type = type,
@@ -191,6 +199,7 @@ class AccountFormViewModel(
             it.copy(
                 fieldErrors = it.fieldErrors - setOf(
                     AccountFieldError.TYPE_FAMILY_LOCKED,
+                    AccountFieldError.TYPE_SIDE_LOCKED,
                     AccountFieldError.CREDIT_LIMIT_INVALID,
                     AccountFieldError.PRINCIPAL_NOT_POSITIVE,
                     AccountFieldError.AVAILABLE_CREDIT_NOT_FOR_TYPE,
@@ -203,6 +212,7 @@ class AccountFormViewModel(
     fun setProvider(text: String) {
         edit { it.copy(provider = text) }
         clearError(AccountFieldError.PROVIDER_BLANK)
+        clearError(AccountFieldError.PROVIDER_HAS_FULL_NUMBER)
         refreshProviderSuggestions(text)
     }
 
@@ -293,9 +303,18 @@ class AccountFormViewModel(
         }
     }
 
+    /**
+     * Adds a keyword. False means it was not added and the screen keeps the text: it is blank, or it has
+     * 8 or more digits in a run, which also sets [AccountFieldError.KEYWORD_HAS_FULL_NUMBER] (Requirement 67.2).
+     */
     fun addKeywordAlias(raw: String): Boolean {
         val value = raw.trim().replace(WHITESPACE, " ")
         if (value.isEmpty()) return false
+        if (AccountRules.hasFullNumber(value)) {
+            _state.update { it.copy(fieldErrors = it.fieldErrors + AccountFieldError.KEYWORD_HAS_FULL_NUMBER) }
+            return false
+        }
+        clearError(AccountFieldError.KEYWORD_HAS_FULL_NUMBER)
         val lower = value.lowercase(Locale.ROOT)
         if (_state.value.fields.aliases.any { it.kind == MatcherKind.KEYWORD && it.value.lowercase(Locale.ROOT) == lower }) {
             return true
@@ -304,8 +323,14 @@ class AccountFormViewModel(
         return true
     }
 
+    /** The keyword box changed: the full-number message no longer applies to what is typed. */
+    fun onKeywordTextChanged() = clearError(AccountFieldError.KEYWORD_HAS_FULL_NUMBER)
+
     fun removeAlias(alias: AccountAlias) {
         edit { fields -> fields.copy(aliases = fields.aliases.filterNot { it == alias }) }
+        if (_state.value.fields.aliases.none { it.kind == MatcherKind.KEYWORD && AccountRules.hasFullNumber(it.value) }) {
+            clearError(AccountFieldError.KEYWORD_HAS_FULL_NUMBER)
+        }
     }
 
     fun save(currency: CurrencyInfo) {
@@ -383,6 +408,7 @@ class AccountFormViewModel(
                             saving = false,
                             fieldErrors = result.errors.toSet(),
                             typeFamilyLocked = it.typeFamilyLocked || AccountFieldError.TYPE_FAMILY_LOCKED in result.errors,
+                            typeSideLocked = it.typeSideLocked || AccountFieldError.TYPE_SIDE_LOCKED in result.errors,
                         )
                     }
                 }

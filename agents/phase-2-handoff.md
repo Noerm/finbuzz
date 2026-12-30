@@ -83,6 +83,8 @@ fun pickerAccounts(): Flow<List<AccountOption>>
 
 suspend fun isTypeFamilyLocked(accountId: String): Boolean
 
+suspend fun isTypeSideLocked(accountId: String): Boolean
+
 suspend fun providerSuggestions(query: String = ""): List<String>
 
 suspend fun aliases(accountId: String): List<AccountAlias>
@@ -123,12 +125,13 @@ What each does, from the source comments:
 - `observeAccount`: one account (archived too), or null when it does not exist.
 - `observeTransactions`: the account's transactions, newest first, as source or destination. Empty for an unknown id. Balance Adjustment entries are in the list.
 - `pickerAccounts`: active accounts only, for the Account field and Save… (Requirement 72.1).
-- `isTypeFamilyLocked`: true when the account has transactions, so the type may not change between asset, revolving, and loan (66.6).
+- `isTypeFamilyLocked`: true when the account has transactions, so the type may only change within its family (66.6).
+- `isTypeSideLocked`: true when the account has no transactions and a stored balance that is not zero, so the type may only change on the same side: asset to asset, or revolving and loan with each other (66.6). False for an unknown account. With no transactions and a zero stored balance, both are false and any type is allowed. The allowed list is `AccountRules.allowedTypes(current, hasTransactions, anchorMinor)`.
 - `providerSuggestions`: built-in banks and providers plus those already used, filtered by `query`.
 - `aliases`: the account's aliases, apps first then keywords.
 - `add`: adds the account and its aliases in one database transaction. The stated `opening` balance becomes the anchor as of this minute (`AccountRules.anchorInstant`). No transaction is written (66.4). `opening` is required; null gives `BALANCE_MISSING`.
-- `update`: edits the account and replaces its aliases with `form.aliases`, in one database transaction. The anchor, `balance_as_of` and the archived flag never change here (66.5). When the type would move to another family while the account has transactions, nothing is written and the result is `Invalid(listOf(AccountFieldError.TYPE_FAMILY_LOCKED))` (66.6). When the family changes with no transactions, the anchor keeps its number and takes the new family's meaning.
-- `saveAliases`: replaces the account's aliases. Blanks and repeats are dropped. `WriteResult.Failed` for an unknown account.
+- `update`: edits the account and replaces its aliases with `form.aliases`, in one database transaction. The anchor, `balance_as_of` and the archived flag never change here (66.5). When the type would leave its family while the account has transactions, nothing is written and the result is `Invalid(listOf(AccountFieldError.TYPE_FAMILY_LOCKED))` (66.6). With no transactions and a stored balance that is not zero, a move between asset and revolving or loan gives `Invalid(listOf(AccountFieldError.TYPE_SIDE_LOCKED))`; asset to asset, and revolving and loan with each other, are allowed. With no transactions and a zero stored balance, any type is allowed. When the family changes, the anchor keeps its number and takes the new family's meaning. A name, provider or keyword with 8 or more digits in a run gives `NAME_HAS_FULL_NUMBER`, `PROVIDER_HAS_FULL_NUMBER` or `KEYWORD_HAS_FULL_NUMBER` (67.2; `add` gives them too).
+- `saveAliases`: replaces the account's aliases. Blanks and repeats are dropped. `WriteResult.Failed` for an unknown account, or when a keyword has 8 or more digits in a run (67.2); nothing is written then.
 - `assignAccount`: assigns an existing transaction to an account, or clears it with a null `accountId` (72.2). A changed account starts with the history-only mark off. The same account as the row's destination is refused. A Balance Adjustment entry is refused. `AssignResult.Assigned.countsInBalance` tells the screen whether to say the balance did not change (72.4).
 - `isAfterAnchor`: whether a transaction with this `occurrence` and `source` on `accountId` would be after the account's anchor, so it changes the balance (70.1, 72.4). A screen calls this before saving to warn that it will not. Null when the account does not exist. A statement import compares by date, anything else by instant. It does not look at any history-only mark.
 - `previewAdjustment`: what Adjust Balance would do for `entry` right now, without writing (71.1). `entry` is the balance for an asset account, the outstanding amount for a loan, and for a credit card or BNPL either the outstanding amount or, with `isAvailableCredit`, the available credit.
@@ -451,6 +454,18 @@ enum class AccountFieldError {
 
     /** Edit only: the type would move between asset, revolving, and loan while the account has transactions (66.6). */
     TYPE_FAMILY_LOCKED,
+
+    /** Edit only: no transactions, but a stored balance that is not zero, and the type would move between money you have (asset) and money you owe (revolving, loan) (66.6). */
+    TYPE_SIDE_LOCKED,
+
+    /** The name has 8 or more digits in a run (67.2). */
+    NAME_HAS_FULL_NUMBER,
+
+    /** The bank or provider has 8 or more digits in a run (67.2). */
+    PROVIDER_HAS_FULL_NUMBER,
+
+    /** A keyword alias has 8 or more digits in a run (67.2). */
+    KEYWORD_HAS_FULL_NUMBER,
 }
 ```
 
@@ -685,10 +700,10 @@ enum class MatcherKind(val stored: String) {
 | `add`, `update` | `StorageFull` | Phone storage full. | Storage-full message. |
 | `add`, `update` | `Failed` | Other database failure. | Save-failed message. |
 | `update` | `Saved(accountId)` | Written. | Back to the account detail. |
-| `update` | `Invalid(errors)` | As `add`, minus `BALANCE_MISSING` and `AVAILABLE_CREDIT_NOT_FOR_TYPE`; plus `TYPE_FAMILY_LOCKED` (also returned when the account gained rows after `isTypeFamilyLocked` was read). | Field messages. `TYPE_FAMILY_LOCKED`: on the type field, "type cannot change between asset, credit and loan while the account has transactions" (66.6). |
+| `update` | `Invalid(errors)` | As `add`, minus `BALANCE_MISSING` and `AVAILABLE_CREDIT_NOT_FOR_TYPE`; plus `TYPE_FAMILY_LOCKED` (also returned when the account gained rows after `isTypeFamilyLocked` was read) and `TYPE_SIDE_LOCKED`. | Field messages. `TYPE_FAMILY_LOCKED`: on the type field, "type cannot change between asset, credit and loan while the account has transactions" (66.6). `TYPE_SIDE_LOCKED`: on the type field, "To switch between money you have and money you owe, delete this account and add it again." (66.6). |
 | `update` | `NotFound` | Account deleted meanwhile. | Account no longer exists; go back to the list. |
 | `saveAliases` | `WriteResult.Success` | Written. | Nothing. |
-| `saveAliases` | `WriteResult.Failed` | Unknown account, or other database failure. | Save-failed message. |
+| `saveAliases` | `WriteResult.Failed` | Unknown account, a keyword with 8 or more digits in a run, or other database failure. | Save-failed message. |
 | `saveAliases` | `WriteResult.StorageFull` | Storage full. | Storage-full message. |
 | `assignAccount` | `Assigned(countsInBalance = true)` | Row now uses the account and moves its balance. | Nothing extra. |
 | `assignAccount` | `Assigned(countsInBalance = false)` | Row is dated at or before the anchor, or history only. | Say the balance did not change (72.4). |
@@ -765,8 +780,9 @@ The form and the repositories enforce everything in the Errors table. These are 
 - On the account's transaction list, a row with `countsInBalance == false` is shown as not counted (for example muted, with a short note). History-only rows after Adjust Balance appear the same way.
 
 **Account form (66 to 69).**
-- Type picker: when `isTypeFamilyLocked(id)` is true on edit, offer only the types of the same family (`AccountType.family`).
-- Provider field: `providerSuggestions(query)`; any typed text is allowed.
+- Type picker: on edit, offer `AccountRules.allowedTypes(current, hasTransactions, anchorMinor)`. That is the same family when `isTypeFamilyLocked(id)` is true; the same side (asset, or revolving and loan) when `isTypeSideLocked(id)` is true; every type otherwise. When limited, show "To switch between money you have and money you owe, delete this account and add it again." (66.6).
+- Provider field: `providerSuggestions(query)`; any typed text is allowed, except 8 or more digits in a run (`AccountRules.hasFullNumber`; same for the name and keywords; show "Don't enter a full account or card number. Use Last 4 digits." on the field and refuse a bad keyword when it is added; app aliases are not checked) (67.2).
+- Currency change (66.7): `CurrencyPickerViewModel(settings, ledger, accounts)` asks for confirmation when there are ledger rows or any account, archived ones included. With rows, the example amount is the ledger balance as before. With only accounts, it is the balance (or outstanding amount) of the first account, oldest first, whose amount is not zero.
 - Last 4 digits: show as `maskedNumber` (`**** 1234`). Never ask for or keep more digits (67.2).
 - Credit limit only for `REVOLVING`, principal only for `LOAN`, statement date and due day for debt families. Opening balance is required on add (`BALANCE_MISSING`); a credit card or BNPL may enter outstanding or available credit with `OpeningBalance.isAvailableCredit`. The edit form has no balance field (66.5).
 - Statement date: a date picker. The chosen date repeats monthly (68.5); do not show it as a one-off. The due day is a number 1 to 31.
