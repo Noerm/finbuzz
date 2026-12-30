@@ -185,3 +185,25 @@ interface ImportBatchDao {
     @Query("SELECT * FROM import_batches ORDER BY imported_at DESC")
     suspend fun all(): List<ImportBatchEntity>
 }
+
+/** Storage only. Rules (balances, archive, delete) come with the repository in task 7.4a onward. */
+@Dao
+interface AccountDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(account: AccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMatcher(matcher: AccountMatcherEntity)
+
+    @Query("SELECT * FROM accounts ORDER BY created_at, id")
+    suspend fun all(): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun byId(id: String): AccountEntity?
+
+    @Query("SELECT * FROM account_matchers WHERE account_id = :accountId ORDER BY kind, value")
+    suspend fun matchersOf(accountId: String): List<AccountMatcherEntity>
+
+    @Query("SELECT COUNT(*) FROM account_matchers")
+    suspend fun matcherCount(): Int
+}

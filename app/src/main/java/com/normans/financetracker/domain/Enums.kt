@@ -50,3 +50,34 @@ enum class WeekStart(val stored: String) {
         fun from(stored: String): WeekStart = entries.first { it.stored == stored }
     }
 }
+
+/** How an account's balance behaves (Requirement 66, Glossary). Asset money is held; debt money is owed. */
+enum class AccountFamily { ASSET, REVOLVING, LOAN;
+
+    val isDebt: Boolean get() = this != ASSET
+}
+
+/** The seven account types of Requirement 66.1. Stored values are stable, lower-case words. */
+enum class AccountType(val stored: String, val family: AccountFamily) {
+    SAVINGS("savings", AccountFamily.ASSET),
+    CURRENT("current", AccountFamily.ASSET),
+    CASH("cash", AccountFamily.ASSET),
+    E_WALLET("e_wallet", AccountFamily.ASSET),
+    CREDIT_CARD("credit_card", AccountFamily.REVOLVING),
+    BNPL("bnpl", AccountFamily.REVOLVING),
+    LOAN("loan", AccountFamily.LOAN);
+
+    companion object {
+        fun from(stored: String): AccountType = entries.first { it.stored == stored }
+    }
+}
+
+/** What an account matcher row holds: an installed app's package name, or a keyword (Requirement 66.2). */
+enum class MatcherKind(val stored: String) {
+    APP("app"),
+    KEYWORD("keyword");
+
+    companion object {
+        fun from(stored: String): MatcherKind = entries.first { it.stored == stored }
+    }
+}
