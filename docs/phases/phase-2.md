@@ -54,12 +54,12 @@ The Phase 2 PRD also differs from the decisions. The decisions win:
 
 | Slice | What it adds | Requirements | Tasks |
 |---|---|---|---|
-| 7 (M1) | Accounts, anchored balances, loan and revolving fields, Adjust Balance | 66–73 | 7.1–7.8 |
+| 7 (M1) | Accounts, anchored balances, loan and revolving fields, Adjust Balance | 66–73 | 7.0–7.8 |
 | 8 (M2) | Transfers, import into an account, net worth | 74–81 | 8.1–8.7 |
 | 9 (M3) | Directional matching, pairing, Unassigned filter | 82–88 | 9.1–9.7 |
 | 10 (M4) | Recurring bills, duplicate handling, reminders | 89–95 | 10.1–10.8 |
 
-Requirement 96 applies to every slice.
+Requirement 96 applies to every slice. Kiro builds the data and logic, and Antigravity (agy) builds the screens: see [`agents/kiro-phase-2.md`](../../agents/kiro-phase-2.md) and [`agents/antigravity-phase-2.md`](../../agents/antigravity-phase-2.md).
 
 ## Decisions needed before building
 
