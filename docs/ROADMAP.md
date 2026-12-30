@@ -5,9 +5,18 @@
 | Phase | Status | Goal | Page |
 |---|---|---|---|
 | 1 | **Complete** (2026-12-11, tag `phase-1`) | An offline Android budget tracker: ledger, settings, notification capture, and CSV and PDF statement import from any bank | [phase-1.md](phases/phase-1.md) |
-| 2 | Not planned yet | To be chosen from the candidates below | |
+| 2 | **Planned** (spec drafted 2026-12-31) | Money accounts, transfers, notification-to-account matching, and recurring bills | [phase-2.md](phases/phase-2.md) |
 
-## Phase 2 candidates
+## Phase 2 milestones
+
+| Milestone | Slice | What it adds |
+|---|---|---|
+| M1 | 7 | Accounts, anchored balances (loan and revolving), Adjust Balance |
+| M2 | 8 | Transfers, statement import into an account, net worth summary |
+| M3 | 9 | Directional notification matching, transfer pairing, Unassigned filter |
+| M4 | 10 | Recurring bills and duplicate prevention |
+
+## Candidates for later phases
 
 These are ideas drawn from Phase 1's known limits and from what the PRD left out. **None is committed.** Pick, reorder, or drop them; the "Needs" column says what is missing before work can start.
 
@@ -22,7 +31,7 @@ These are ideas drawn from Phase 1's known limits and from what the PRD left out
 | Your own categories | PRD §15 Q3 allows rename and hide only | Your decision |
 | More payment apps in notification capture | PRD §15 Q5; only Maybank is covered | Sample notification text with names and amounts replaced |
 | Export to a file you choose | PRD §4 allows it "later"; nothing is uploaded | Format choice (CSV, PDF) |
-| Budgets, goals, recurring items | Listed as non-goals for Phase 1 | A product decision on scope |
+| Budgets and goals | Listed as non-goals for Phase 1; recurring bills moved into Phase 2 | A product decision on scope |
 | iOS | PRD v1.1 names iOS; the project is Android only (Requirement 10 was not built) | A product decision; a separate codebase |
 
 ## What stays true in every phase
