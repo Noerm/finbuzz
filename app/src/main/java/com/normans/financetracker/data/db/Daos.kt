@@ -206,4 +206,26 @@ interface AccountDao {
 
     @Query("SELECT COUNT(*) FROM account_matchers")
     suspend fun matcherCount(): Int
+
+    /**
+     * Money in and out of every account since its anchor, archived ones included (callers filter).
+     * Same rule as `BalanceMath.flow`: history-only sides are skipped, a row counts when it is after
+     * `balance_as_of` (strictly), or, for a statement import, dated on or after `as_of_date`.
+     * `'transfer'` is a literal because `TxType.TRANSFER` arrives in task 8.1. An account with no
+     * rows gets a row of zeros.
+     */
+    @Query(
+        "SELECT a.id AS account_id, " +
+            "COALESCE(SUM(CASE WHEN (t.account_id = a.id AND t.type = 'income' AND t.history_only = 0) " +
+            "OR (t.transfer_account_id = a.id AND t.transfer_history_only = 0) " +
+            "THEN t.amount_minor END), 0) AS in_minor, " +
+            "COALESCE(SUM(CASE WHEN t.account_id = a.id AND t.type IN ('expense', 'transfer') " +
+            "AND t.history_only = 0 THEN t.amount_minor END), 0) AS out_minor " +
+            "FROM accounts a LEFT JOIN transactions t " +
+            "ON (t.account_id = a.id OR t.transfer_account_id = a.id) " +
+            "AND ((t.source <> 'import' AND t.occurred_at > a.balance_as_of) " +
+            "OR (t.source = 'import' AND t.local_date >= a.as_of_date)) " +
+            "GROUP BY a.id",
+    )
+    fun flows(): Flow<List<AccountFlowRow>>
 }

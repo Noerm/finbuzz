@@ -6,6 +6,8 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.normans.financetracker.account.AccountFlow
+import com.normans.financetracker.account.AccountTerms
 import com.normans.financetracker.domain.AccountType
 import com.normans.financetracker.domain.MatcherKind
 import com.normans.financetracker.domain.ReviewReason
@@ -224,6 +226,18 @@ data class AccountEntity(
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
 )
+
+/** What `AccountDao.flows()` returns for one account (Requirement 70). */
+data class AccountFlowRow(
+    @ColumnInfo(name = "account_id") val accountId: String,
+    @ColumnInfo(name = "in_minor") val inMinor: Long,
+    @ColumnInfo(name = "out_minor") val outMinor: Long,
+) {
+    fun toFlow() = AccountFlow(inMinor, outMinor)
+}
+
+/** The fields the balance math reads. */
+fun AccountEntity.terms() = AccountTerms(type, anchorMinor, creditLimitMinor, principalMinor, statementDate)
 
 /**
  * An alias that points notifications at an account: an installed app's package name or a keyword.
