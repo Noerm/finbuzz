@@ -51,6 +51,10 @@ class ReviewRepository(private val db: AppDatabase, private val time: TimeSource
             db.withTransaction {
                 try {
                     val item = dao.byId(itemId) ?: throw SQLException("review item missing")
+                    // An unknown or archived account fails the whole save; the item stays in place.
+                    if (draft.accountId != null && !db.accounts().canTake(draft.accountId, current = null)) {
+                        throw SQLException("account not available")
+                    }
                     val entity = TransactionEntity(
                         id = UUID.randomUUID().toString(),
                         type = draft.type,
@@ -69,6 +73,7 @@ class ReviewRepository(private val db: AppDatabase, private val time: TimeSource
                         notificationKey = item.notificationKey,
                         createdAt = now,
                         updatedAt = now,
+                        accountId = draft.accountId,
                     )
                     db.transactions().insert(entity)
                     dao.delete(itemId)

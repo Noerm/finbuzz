@@ -99,11 +99,11 @@ Sources, in order of authority:
 **User Story:** As the person, I want to correct a balance when something was missed.
 
 1. THE account detail SHALL offer Adjust Balance. It takes the real balance for an asset account, outstanding or available credit for a revolving account, and outstanding for a loan.
-2. WHEN confirmed, THE App SHALL set the anchor to the entered value and `balance_as_of` to now.
+2. WHEN confirmed, THE App SHALL set the anchor to the entered value and `balance_as_of` to now, kept to the start of the current minute less one millisecond (design.md, "Balance math").
 3. WHERE the entered value differs from the computed one, THE App SHALL write one "Balance Adjustment" entry for the difference, dated at the new anchor, in the same database transaction.
 4. Balance Adjustment entries SHALL NOT count in monthly Income, Expenses, or the cashflow balance, and SHALL NOT have a category.
 5. A Balance Adjustment entry SHALL be read-only. Deleting it SHALL NOT change any balance.
-6. Right after Adjust Balance, the account SHALL show the entered value. Statement rows already on the account and dated on or after the new anchor date SHALL become history only on that side, in the same database transaction. **(C)**
+6. Right after Adjust Balance, the account SHALL show the entered value. Every row already on the account that would still count against the new anchor (a manual or captured row dated in the current minute or later, a statement row dated on or after the new anchor date) SHALL become history only on that account's side, in the same database transaction. Rows on another account's side SHALL NOT be touched. **(C)**
 
 ### Requirement 72: Assigning transactions to accounts
 

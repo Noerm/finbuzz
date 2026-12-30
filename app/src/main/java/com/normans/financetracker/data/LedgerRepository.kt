@@ -36,7 +36,10 @@ suspend fun runWrite(event: String, block: suspend () -> Unit): WriteResult = tr
     WriteResult.Failed
 }
 
-/** What the transaction form produces. */
+/**
+ * What the transaction form produces. [accountId] is the optional Account field (Requirement 72.1):
+ * the source account, or for income the receiving one. Null means Unassigned.
+ */
 data class TransactionDraft(
     val type: TxType,
     val amountMinor: Long,
@@ -44,6 +47,7 @@ data class TransactionDraft(
     val categoryId: String?,
     val note: String?,
     val occurrence: Occurrence,
+    val accountId: String? = null,
 )
 
 class LedgerRepository(private val db: AppDatabase, private val time: TimeSource) {
@@ -65,8 +69,14 @@ class LedgerRepository(private val db: AppDatabase, private val time: TimeSource
 
     suspend fun latestAmount(): Long? = dao.latestAmount()?.amountMinor
 
-    /** Writes one typed transaction (PRD §8.2 Save). Returns the stored row on success. */
+    /**
+     * Writes one typed transaction (PRD §8.2 Save). Returns the stored row on success. A
+     * `draft.accountId` that is not an active account writes nothing and returns [WriteResult.Failed].
+     */
     suspend fun addManual(draft: TransactionDraft, currencyCode: String): Pair<WriteResult, TransactionEntity?> {
+        if (draft.accountId != null && !db.accounts().canTake(draft.accountId, current = null)) {
+            return WriteResult.Failed to null
+        }
         val now = time.now()
         val entity = TransactionEntity(
             id = UUID.randomUUID().toString(),
@@ -86,14 +96,31 @@ class LedgerRepository(private val db: AppDatabase, private val time: TimeSource
             notificationKey = null,
             createdAt = now,
             updatedAt = now,
+            accountId = draft.accountId,
         )
         val result = runWrite("tx_insert") { dao.insert(entity) }
         return result to entity.takeIf { result == WriteResult.Success }
     }
 
-    /** Applies the edit form. Source and import or capture links never change (UI.md §4). */
-    suspend fun update(id: String, draft: TransactionDraft): WriteResult {
+    /**
+     * Applies the edit form. Source and import or capture links never change (UI.md §4).
+     *
+     * The row's account is left alone unless [includeAccount] is true, so a caller that does not know
+     * about accounts cannot clear one by passing a draft with the default `accountId = null`. With
+     * [includeAccount] true, `draft.accountId` is written, and null clears it. A changed account must be
+     * active, must not be the row's destination, and starts with the history-only mark off; any of those
+     * refusals writes nothing and returns [WriteResult.Failed]. Keeping an archived account unchanged is allowed.
+     * A Balance Adjustment entry is read-only: it is refused the same way (Requirement 71.5).
+     */
+    suspend fun update(id: String, draft: TransactionDraft, includeAccount: Boolean = false): WriteResult {
         val existing = dao.byId(id) ?: return WriteResult.Failed
+        if (existing.isAdjustment) return WriteResult.Failed
+        val newAccount = if (includeAccount) draft.accountId else existing.accountId
+        val accountChanged = newAccount != existing.accountId
+        if (accountChanged && newAccount != null) {
+            if (newAccount == existing.transferAccountId) return WriteResult.Failed
+            if (!db.accounts().canTake(newAccount, existing.accountId)) return WriteResult.Failed
+        }
         val updated = existing.copy(
             type = draft.type,
             amountMinor = draft.amountMinor,
@@ -104,6 +131,8 @@ class LedgerRepository(private val db: AppDatabase, private val time: TimeSource
             utcOffsetMinutes = draft.occurrence.utcOffsetMinutes,
             localDate = draft.occurrence.localDate,
             updatedAt = time.now(),
+            accountId = newAccount,
+            historyOnly = if (accountChanged) false else existing.historyOnly,
         )
         return runWrite("tx_update") {
             if (dao.update(updated) != 1) throw SQLiteException("row missing")

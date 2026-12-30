@@ -3,6 +3,7 @@ package com.normans.financetracker
 import android.content.Context
 import com.normans.financetracker.core.time.SystemTimeSource
 import com.normans.financetracker.core.time.TimeSource
+import com.normans.financetracker.data.AccountRepository
 import com.normans.financetracker.data.CategoryRepository
 import com.normans.financetracker.data.ImportRepository
 import com.normans.financetracker.data.LayoutRepository
@@ -28,6 +29,9 @@ class AppContainer(
 ) {
     val db: AppDatabase = AppDatabase.build(context.applicationContext, SeedDefaults.forLocale(Locale.getDefault()), databaseName)
     val ledger = LedgerRepository(db, time)
+
+    /** Accounts, computed balances, aliases, and assignment (slice 7). */
+    val accounts = AccountRepository(db, time)
     val settings = SettingsRepository(db)
     val categories = CategoryRepository(db)
     val imports = ImportRepository(db, time)

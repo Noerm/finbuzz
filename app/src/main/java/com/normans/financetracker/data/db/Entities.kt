@@ -6,6 +6,10 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.normans.financetracker.account.AccountFlow
+import com.normans.financetracker.account.AccountTerms
+import com.normans.financetracker.domain.AccountType
+import com.normans.financetracker.domain.MatcherKind
 import com.normans.financetracker.domain.ReviewReason
 import com.normans.financetracker.domain.ThemeSetting
 import com.normans.financetracker.domain.TxSource
@@ -37,6 +41,8 @@ import java.time.LocalDate
         Index("notification_key"),
         Index("category_id"),
         Index("import_batch_id"),
+        Index("account_id"),
+        Index("transfer_account_id"),
     ],
 )
 data class TransactionEntity(
@@ -57,6 +63,16 @@ data class TransactionEntity(
     @ColumnInfo(name = "notification_key") val notificationKey: String?,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+    /** Source account, or for income the receiving account. Null is Unassigned (Requirement 72). */
+    @ColumnInfo(name = "account_id") val accountId: String? = null,
+    /** Destination of a transfer or loan instalment. */
+    @ColumnInfo(name = "transfer_account_id") val transferAccountId: String? = null,
+    /** A Balance Adjustment entry (Requirement 71). */
+    @ColumnInfo(name = "is_adjustment", defaultValue = "0") val isAdjustment: Boolean = false,
+    /** The [accountId] side never changes a balance. */
+    @ColumnInfo(name = "history_only", defaultValue = "0") val historyOnly: Boolean = false,
+    /** The [transferAccountId] side never changes a balance. */
+    @ColumnInfo(name = "transfer_history_only", defaultValue = "0") val transferHistoryOnly: Boolean = false,
 )
 
 /** Built-in category. [seedKey] is stable across renames and picks the icon. */
@@ -180,4 +196,67 @@ data class StoredEntryRow(
 
 data class LatestAmountRow(
     @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+)
+
+/**
+ * A money account (Requirement 66). The balance is never stored: it is [anchorMinor] plus the
+ * transactions after the anchor (Requirement 70). For an asset account [anchorMinor] is the balance;
+ * for a debt account it is the outstanding amount. Only the last four digits of a number are kept
+ * ([last4], Requirement 67). [balanceAsOf] is the instant the anchor was true; [asOfDate] is its
+ * local date, which statement rows (no time of day) are compared against.
+ */
+@Entity(tableName = "accounts", indices = [Index("archived")])
+data class AccountEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: AccountType,
+    val provider: String,
+    val last4: String? = null,
+    @ColumnInfo(name = "anchor_minor") val anchorMinor: Long,
+    @ColumnInfo(name = "balance_as_of") val balanceAsOf: Instant,
+    @ColumnInfo(name = "as_of_date") val asOfDate: LocalDate,
+    @ColumnInfo(name = "credit_limit_minor") val creditLimitMinor: Long? = null,
+    @ColumnInfo(name = "principal_minor") val principalMinor: Long? = null,
+    /** A date picked once; it repeats monthly on the same day of month (Requirement 68.5). */
+    @ColumnInfo(name = "statement_date") val statementDate: LocalDate? = null,
+    /** Day of month, 1 to 31 (Requirement 68.4). */
+    @ColumnInfo(name = "due_day") val dueDay: Int? = null,
+    @ColumnInfo(name = "reminder_days") val reminderDays: Int? = null,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+    @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+)
+
+/** What `AccountDao.flows()` returns for one account (Requirement 70). */
+data class AccountFlowRow(
+    @ColumnInfo(name = "account_id") val accountId: String,
+    @ColumnInfo(name = "in_minor") val inMinor: Long,
+    @ColumnInfo(name = "out_minor") val outMinor: Long,
+) {
+    fun toFlow() = AccountFlow(inMinor, outMinor)
+}
+
+/** The fields the balance math reads. */
+fun AccountEntity.terms() = AccountTerms(type, anchorMinor, creditLimitMinor, principalMinor, statementDate)
+
+/**
+ * An alias that points notifications at an account: an installed app's package name or a keyword.
+ * Unique on all three columns, and removed with the account.
+ */
+@Entity(
+    tableName = "account_matchers",
+    primaryKeys = ["account_id", "kind", "value"],
+    foreignKeys = [
+        ForeignKey(
+            entity = AccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class AccountMatcherEntity(
+    @ColumnInfo(name = "account_id") val accountId: String,
+    val kind: MatcherKind,
+    val value: String,
 )

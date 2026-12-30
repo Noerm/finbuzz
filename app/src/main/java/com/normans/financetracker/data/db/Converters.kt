@@ -1,6 +1,8 @@
 package com.normans.financetracker.data.db
 
 import androidx.room.TypeConverter
+import com.normans.financetracker.domain.AccountType
+import com.normans.financetracker.domain.MatcherKind
 import com.normans.financetracker.domain.ReviewReason
 import com.normans.financetracker.domain.ThemeSetting
 import com.normans.financetracker.domain.TxSource
@@ -27,6 +29,12 @@ class Converters {
 
     @TypeConverter fun themeToString(value: ThemeSetting?): String? = value?.stored
     @TypeConverter fun stringToTheme(value: String?): ThemeSetting? = value?.let(ThemeSetting::from)
+
+    @TypeConverter fun accountTypeToString(value: AccountType?): String? = value?.stored
+    @TypeConverter fun stringToAccountType(value: String?): AccountType? = value?.let(AccountType::from)
+
+    @TypeConverter fun matcherKindToString(value: MatcherKind?): String? = value?.stored
+    @TypeConverter fun stringToMatcherKind(value: String?): MatcherKind? = value?.let(MatcherKind::from)
 
     @TypeConverter fun weekToString(value: WeekStart?): String? = value?.stored
     @TypeConverter fun stringToWeek(value: String?): WeekStart? = value?.let(WeekStart::from)

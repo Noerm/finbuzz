@@ -76,7 +76,12 @@ The Phase 1 balance query becomes: income minus expenses, `is_adjustment = 0`, t
 
 Statement rows are stored at 00:00, so they are compared by date: one dated on the anchor date counts.
 
-Adjust Balance writes the new anchor, the adjustment row, and the history-only marks of Requirement 71.6 in one `withTransaction`. The adjustment row is not an import and is dated exactly at `balance_as_of`, so the strict `>` leaves it out of the balance.
+Adjust Balance writes the new anchor, the adjustment row, and the history-only marks in one `withTransaction`.
+
+- **The anchor time is `AccountRules.anchorInstant(now)`**: the start of the current minute, less one millisecond. The transaction form and Save… from Needs review keep times to the minute, so a row typed in the same minute as the anchor is stamped at the start of that minute. An anchor kept to the second would leave that row out. Adding an account and Adjust Balance use the same function, so both behave the same. `as_of_date` is today's date, as for a new account.
+- **The adjustment row** is the difference between the entered and computed value, dated exactly at the new `balance_as_of`, with no category and `is_adjustment = 1`. It is not an import, so the strict `>` leaves it out of the balance. The queries and `BalanceMath` also skip `is_adjustment` rows outright, so a row dated after the anchor (a clock set back) still cannot move a balance, and deleting it changes none.
+- **Right after Adjust Balance the account shows the entered value in every case.** Any row already on the account that would still count against the new anchor becomes history only, on that account's side only, in the same transaction: a manual or captured row dated in the current minute or later, and a statement row dated on or after the new `as_of_date`. A row on the account's side is `account_id` (`history_only`) or `transfer_account_id` (`transfer_history_only`); the other side of a transfer is not touched. Without this, a row that was already counted, such as one dated tomorrow, would add to the entered value and the account would not show what the person typed. The preview reports how many rows this affects.
+- **Adjustment rows count in no monthly Income or Expenses, cashflow balance, category breakdown, or insight.** Queries over `transactions` filter `is_adjustment = 0`: the Phase 1 balance, the monthly income and expense sums, an Income or Expenses list filter, the newest-amount example, and the stored rows a statement import or a capture compares against, so an adjustment is never taken for a duplicate. `row_count` of a month still counts every row, so a month holding only an adjustment is not shown as empty. Every new total in slices 8 to 10 must do the same.
 
 ## Matching (slice 9)
 
