@@ -26,7 +26,21 @@ Under `app/src/main/java/com/normans/financetracker/`: `domain`, `data`, `accoun
 
 ## Hand off each slice
 
-Add a section for the slice to `agents/phase-2-handoff.md`: the repository functions and flows the screens call, their result types, and anything a screen must enforce. Keep the logic in your packages, so a view model only calls it and shows the result.
+Add a section for the slice to `agents/phase-2-handoff.md`, following its "What every section must contain": exact signatures, full models, every enum and error case, copied from the committed code. No high-level summaries. Keep the logic in your packages, so a view model only calls it and shows the result.
+
+Branches and merge order are under "Order and merging" in the same file.
+
+## Protect Phase 1 capture
+
+Claude Code built notification capture and Needs review in Phase 1. You are changing code you did not write.
+
+Before slice 9 (task 9.0):
+
+1. Read `notification/`, `data/ReviewRepository.kt`, the Needs review screen in `ui/capture/`, Requirements 5–9, 35–40, and 59 in `.kiro/specs/finance-tracker/requirements.md`, and `agents/claude-code-handoff.md`.
+2. Run the existing capture tests: `CaptureProcessorTest`, `NotificationParserTest`, `CaptureFlowTest`, `PaymentNotificationListenerTest`, and `NotificationCaptureOnDeviceTest` on the emulator.
+3. Add regression tests for Phase 1 behaviour they do not cover, including what goes to Needs review and what is ignored. All of them must pass on the unchanged code. Commit them alone.
+
+With no account, capture behaves as in Phase 1 (Requirement 82.1), so these tests pass unchanged through the whole phase, slices 7 and 8 included. A test that may change is one that has an account and hits a rule listed in `docs/phases/phase-2.md`, such as Requirement 87. If any other one fails, fix the code, not the test.
 
 ## Rules
 

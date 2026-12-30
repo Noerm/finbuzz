@@ -2,7 +2,7 @@
 
 Four slices, one per milestone, each usable on its own. Every task has one owner: **[Kiro]** for data and logic, **[agy]** for screens (Antigravity). The briefs are `agents/kiro-phase-2.md` and `agents/antigravity-phase-2.md`. One task per commit, tests written first.
 
-Within a slice, Kiro's tasks come first. agy starts a slice's screens when `agents/phase-2-handoff.md` has that slice's entry. Task 7.0 can run alongside Kiro.
+Within a slice, Kiro's tasks come first, and are merged into `main` before agy writes that slice's screens. The checkpoint comes last. Task 7.0 can run alongside Kiro. Branches, merge order, and the handoff format are in `agents/phase-2-handoff.md`.
 
 - [ ] 7. Slice 7 (M1): accounts, anchored balances, Adjust Balance
   - [ ] 7.0 **[agy]** Screen plan for every Phase 2 screen and state, saved in `UI.md` after the person approves it. _Requirements: 66–95_
@@ -32,6 +32,7 @@ Within a slice, Kiro's tasks come first. agy starts a slice's screens when `agen
   - [ ] 8.7 **[Kiro]** Checkpoint: slice 8. Note the changes under Requirements 1 and 53 in the Phase 1 spec.
 
 - [ ] 9. Slice 9 (M3): matching, pairing, Unassigned
+  - [ ] 9.0 **[Kiro]** Before changing capture: read the Phase 1 parser, processor, and Needs review, and add regression tests for what the existing tests miss. They pass on the unchanged code and are committed alone. _Requirements: 82.1; Phase 1 Requirements 5–9, 35–40, 59_
   - [ ] 9.1 **[Kiro]** Schema 5 and migration test. _Requirements: 96.1_
   - [ ] 9.2 **[Kiro]** `AccountRefParser` with a table of invented notifications. _Requirements: 83_
   - [ ] 9.3 **[Kiro]** `AccountMatcher`, tiers 1–3, wired into `CaptureProcessor`. _Requirements: 82, 84, 85.1, 85.2_

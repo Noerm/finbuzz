@@ -14,11 +14,13 @@ This replaces the scope in `agents/antigravity.md`, which covered Phase 1: accou
 
 Plan every Phase 2 screen with its empty, filled, and error states: the Accounts tab and forms, Adjust Balance, transfers, Home with net worth, the import preview additions, the Unassigned filter and assignment sheet, suggestion and duplicate banners, bills, and reminders.
 
-Wait for the person's approval. Then add it to `UI.md` under "Change log by phase" as "Phase 2", leaving the earlier text alone.
+Work in your own git worktree on `phase-2/screen-plan`, and change no code. Wait for the person's approval. Then add the plan to `UI.md` under "Change log by phase" as "Phase 2", leaving the earlier text alone, and tick 7.0.
 
 ## Then
 
-Every other task marked **[agy]** in `tasks.md`. Start a slice's screens only when `agents/phase-2-handoff.md` has a section for it. Do one slice, then stop and wait for the person.
+Every other task marked **[agy]** in `tasks.md`. Do not write screen code for a slice until Kiro's part of it is merged into `main`. For slice 7, your approved screen plan must be merged too. Then start `phase-2/slice-N-ui` from that `main`.
+
+Build from the slice's section in `agents/phase-2-handoff.md`, using its names exactly. Do not guess a property or function name. If something is missing or differs from the source, stop and ask. Do one slice, then stop and wait for the person.
 
 ## Your files
 
