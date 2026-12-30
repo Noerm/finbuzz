@@ -80,7 +80,7 @@ fun AddScreen(
             when (event) {
                 is FormEvent.Saved -> onSaved(event.transaction)
                 is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
-                is FormEvent.Updated -> Unit
+                is FormEvent.Updated, FormEvent.ReadOnly -> Unit
             }
         }
     }
@@ -136,6 +136,7 @@ fun EditScreen(
             when (event) {
                 is FormEvent.Updated -> onDone()
                 is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
+                FormEvent.ReadOnly -> onBack()
                 is FormEvent.Saved -> Unit
             }
         }
@@ -155,7 +156,7 @@ fun EditScreen(
             )
         },
     ) { padding ->
-        if (state.loaded) {
+        if (state.loaded && !state.readOnly) {
             TransactionForm(
                 state = state,
                 categories = categories,
@@ -198,7 +199,7 @@ fun SaveFromNotificationScreen(
             when (event) {
                 is FormEvent.Saved -> onSaved(event.transaction)
                 is FormEvent.SaveFailed -> onSaveFailed(event.storageFull)
-                is FormEvent.Updated -> Unit
+                is FormEvent.Updated, FormEvent.ReadOnly -> Unit
             }
         }
     }

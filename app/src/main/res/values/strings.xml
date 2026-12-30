@@ -86,8 +86,12 @@
     <string name="detail_source_typed">Typed by hand</string>
     <string name="detail_source_imported">Imported from statement · %1$s · imported %2$s</string>
     <string name="detail_source_captured">Captured from %1$s notification · posted %2$s</string>
+    <string name="detail_source_adjustment">Created by Adjust Balance</string>
+    <string name="detail_adjustment_notice">Read-only entry. Excluded from monthly Income and Expenses. Deleting it will not change any account balance.</string>
     <string name="detail_delete_title">Delete this transaction?</string>
     <string name="detail_delete_body">Your balance and %1$s totals will update.</string>
+    <string name="detail_delete_adjustment_title">Delete this balance adjustment?</string>
+    <string name="detail_delete_adjustment_body">Your account balance and monthly totals will not change.</string>
     <string name="detail_delete_cancel">Cancel</string>
     <string name="detail_delete_confirm">Delete</string>
     <string name="detail_not_found">This transaction no longer exists.</string>
@@ -414,4 +418,39 @@
     <string name="account_form_error_due_day">Enter a day from 1 to 31</string>
     <string name="account_form_error_available_type">Available credit applies to credit cards and BNPL only</string>
     <string name="account_form_error_type_locked">Type cannot change between asset, credit, and loan while the account has transactions</string>
+
+    <!-- Adjust Balance (UI.md §P2.4.1, Requirement 71) -->
+    <string name="account_adjust_balance">Adjust Balance</string>
+    <string name="adjust_dialog_title">Adjust Balance</string>
+    <string name="adjust_current_balance">Current balance: %1$s</string>
+    <string name="adjust_current_outstanding">Current outstanding: %1$s</string>
+    <string name="adjust_current_in_credit">Currently in credit: %1$s</string>
+    <string name="adjust_current_available">Available credit: %1$s</string>
+    <string name="adjust_label_balance">Actual balance</string>
+    <string name="adjust_label_outstanding">Actual outstanding</string>
+    <string name="adjust_label_available">Actual available credit</string>
+    <string name="adjust_preview_current_balance">Current balance</string>
+    <string name="adjust_preview_new_balance">New balance</string>
+    <string name="adjust_preview_current_outstanding">Current outstanding</string>
+    <string name="adjust_preview_new_outstanding">New outstanding</string>
+    <string name="adjust_preview_current_available">Current available credit</string>
+    <string name="adjust_preview_new_available">New available credit</string>
+    <string name="adjust_preview_difference">Difference</string>
+    <string name="adjust_preview_entry">Writes a Balance Adjustment of %1$s. Excluded from monthly Income and Expenses.</string>
+    <string name="adjust_preview_no_entry_asset">Matches current balance. Updates the anchor time with no adjustment entry.</string>
+    <string name="adjust_preview_no_entry_debt">Matches current outstanding. Updates the anchor time with no adjustment entry.</string>
+    <plurals name="adjust_history_only_notice">
+        <item quantity="one">%1$d existing transaction on this account will become history only so your balance matches.</item>
+        <item quantity="other">%1$d existing transactions on this account will become history only so your balance matches.</item>
+    </plurals>
+    <string name="adjust_error_empty">Enter a valid amount</string>
+    <string name="adjust_error_too_large">That amount is too large.</string>
+    <string name="adjust_error_credit_limit_missing">Set a credit limit first</string>
+    <string name="adjust_error_failed">Couldn\'t adjust balance. Nothing was changed.</string>
+    <string name="adjust_applied_asset">Balance adjusted to %1$s (%2$s)</string>
+    <string name="adjust_applied_asset_no_entry">Balance adjusted to %1$s · No adjustment entry</string>
+    <string name="adjust_applied_debt">Balance adjusted · %1$s (%2$s)</string>
+    <string name="adjust_applied_debt_no_entry">Balance adjusted · %1$s · No adjustment entry</string>
+    <string name="adjust_applied_available">Balance adjusted · Available %1$s (%2$s)</string>
+    <string name="adjust_applied_available_no_entry">Balance adjusted · Available %1$s · No adjustment entry</string>
 </resources>

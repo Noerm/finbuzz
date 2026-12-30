@@ -198,6 +198,7 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     onEdit = { nav.navigate(EditAccountRoute(it)) },
                     onOpenTransaction = { nav.navigate(DetailRoute(it)) },
                     onBackToAccounts = { nav.popBackStack(AccountsRoute, inclusive = false) },
+                    onMessage = { text -> scope.launch { snackbar.showSnackbar(text) } },
                 )
             }
             composable<AddAccountRoute> {

@@ -50,6 +50,8 @@ data class FormUiState(
     val titleError: Boolean = false,
     val saving: Boolean = false,
     val loaded: Boolean = true,
+    /** True when `editId` points to a read-only row such as a Balance Adjustment (Requirement 71.5). */
+    val readOnly: Boolean = false,
     /** Needs review → Save…: every amount found in the notification, shown as tappable chips (UI.md §7). */
     val amountChips: List<Long> = emptyList(),
 )
@@ -58,6 +60,7 @@ sealed interface FormEvent {
     data class Saved(val transaction: TransactionEntity) : FormEvent
     data class Updated(val id: String) : FormEvent
     data class SaveFailed(val storageFull: Boolean) : FormEvent
+    data object ReadOnly : FormEvent
 }
 
 /** One form for Add, Edit, and Needs review → Save… (UI.md §1). */
@@ -95,26 +98,33 @@ class TransactionFormViewModel(
 
     init {
         if (reviewItemId != null && reviews != null) loadReviewItem(reviewItemId, reviews)
-        if (editId != null && !handle.contains(KEY_TYPE)) {
+        if (editId != null) {
             viewModelScope.launch {
                 val tx = ledger.byId(editId)
-                val decimals = settings.settings().first().currency.decimals
-                if (tx != null) {
-                    val atEntry = time.zone().let { tx.occurredAt.atZone(it) }
-                    setFields(
-                        FormFields(
-                            type = tx.type,
-                            amountText = AmountInput.fromMinor(tx.amountMinor, decimals, '.'),
-                            title = tx.title,
-                            date = atEntry.toLocalDate(),
-                            time = atEntry.toLocalTime().withSecond(0).withNano(0),
-                            categoryId = tx.categoryId,
-                            note = tx.note.orEmpty(),
-                            touched = false,
-                        ),
-                    )
+                if (tx?.isAdjustment == true) {
+                    _state.update { it.copy(loaded = true, readOnly = true) }
+                    _events.send(FormEvent.ReadOnly)
+                    return@launch
                 }
-                _state.update { it.copy(loaded = true) }
+                if (!handle.contains(KEY_TYPE)) {
+                    val decimals = settings.settings().first().currency.decimals
+                    if (tx != null) {
+                        val atEntry = time.zone().let { tx.occurredAt.atZone(it) }
+                        setFields(
+                            FormFields(
+                                type = tx.type,
+                                amountText = AmountInput.fromMinor(tx.amountMinor, decimals, '.'),
+                                title = tx.title,
+                                date = atEntry.toLocalDate(),
+                                time = atEntry.toLocalTime().withSecond(0).withNano(0),
+                                categoryId = tx.categoryId,
+                                note = tx.note.orEmpty(),
+                                touched = false,
+                            ),
+                        )
+                    }
+                    _state.update { it.copy(loaded = true) }
+                }
             }
         }
     }
@@ -195,7 +205,7 @@ class TransactionFormViewModel(
     /** Validates on Save; writes nothing when anything is invalid (PRD §8.2 Validation). */
     fun save(currency: CurrencyInfo) {
         val s = _state.value
-        if (s.saving) return
+        if (s.saving || s.readOnly) return
         val minor = AmountInput.toMinor(s.fields.amountText, currency.decimals)
         val amountError = AmountInput.validate(minor)
         val title = s.fields.title.trim()

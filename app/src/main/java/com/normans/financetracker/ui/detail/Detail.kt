@@ -15,8 +15,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -49,6 +54,7 @@ import com.normans.financetracker.ui.components.CategoryIcons
 import com.normans.financetracker.ui.components.ConfirmDialog
 import com.normans.financetracker.ui.components.LocalFormatting
 import com.normans.financetracker.ui.components.MoneyText
+import com.normans.financetracker.ui.components.NeutralMoneyText
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -119,8 +125,10 @@ fun DetailScreen(
                 },
                 actions = {
                     if (row != null) {
-                        IconButton(onClick = { onEdit(row.tx.id) }) {
-                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.detail_edit))
+                        if (!row.tx.isAdjustment) {
+                            IconButton(onClick = { onEdit(row.tx.id) }) {
+                                Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.detail_edit))
+                            }
                         }
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.detail_delete))
@@ -139,9 +147,16 @@ fun DetailScreen(
 
     if (confirmDelete && row != null) {
         val f = LocalFormatting.current
+        val isAdjustment = row.tx.isAdjustment
         ConfirmDialog(
-            title = stringResource(R.string.detail_delete_title),
-            body = stringResource(R.string.detail_delete_body, f.dates.monthName(YearMonth.from(row.tx.localDate))),
+            title = stringResource(
+                if (isAdjustment) R.string.detail_delete_adjustment_title else R.string.detail_delete_title,
+            ),
+            body = if (isAdjustment) {
+                stringResource(R.string.detail_delete_adjustment_body)
+            } else {
+                stringResource(R.string.detail_delete_body, f.dates.monthName(YearMonth.from(row.tx.localDate)))
+            },
             confirmLabel = stringResource(R.string.detail_delete_confirm),
             dismissLabel = stringResource(R.string.detail_delete_cancel),
             onConfirm = {
@@ -158,6 +173,7 @@ fun DetailScreen(
 private fun DetailContent(row: TransactionDetailRow, onEdit: (String) -> Unit, modifier: Modifier) {
     val f = LocalFormatting.current
     val tx = row.tx
+    val isAdjustment = tx.isAdjustment
     Column(
         modifier
             .fillMaxSize()
@@ -166,32 +182,70 @@ private fun DetailContent(row: TransactionDetailRow, onEdit: (String) -> Unit, m
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            MoneyText(tx.amountMinor, tx.type, style = MaterialTheme.typography.headlineLarge)
-            AssistChip(
-                onClick = {},
-                label = { Text(stringResource(if (tx.type == TxType.INCOME) R.string.form_type_income else R.string.form_type_expense)) },
-            )
+            if (isAdjustment) {
+                NeutralMoneyText(
+                    tx.amountMinor,
+                    style = MaterialTheme.typography.headlineLarge,
+                    modifier = Modifier.testTag("detail_amount"),
+                )
+                AssistChip(
+                    onClick = {},
+                    label = { Text(stringResource(R.string.row_balance_adjustment)) },
+                    modifier = Modifier.testTag("detail_type_badge"),
+                )
+            } else {
+                MoneyText(tx.amountMinor, tx.type, style = MaterialTheme.typography.headlineLarge)
+                AssistChip(
+                    onClick = {},
+                    label = { Text(stringResource(if (tx.type == TxType.INCOME) R.string.form_type_income else R.string.form_type_expense)) },
+                )
+            }
         }
-        Field(stringResource(R.string.detail_field_title), tx.title)
-        val dateOnly = tx.source == TxSource.IMPORT && f.dates.localTime(tx.occurredAt) == LocalTime.MIDNIGHT
+        if (isAdjustment) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("detail_adjustment_notice"),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Text(
+                    text = stringResource(R.string.detail_adjustment_notice),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+        Field(
+            stringResource(R.string.detail_field_title),
+            if (isAdjustment) stringResource(R.string.row_balance_adjustment) else tx.title,
+        )
+        val dateOnly = !isAdjustment && tx.source == TxSource.IMPORT && f.dates.localTime(tx.occurredAt) == LocalTime.MIDNIGHT
+        val displayInstant = if (isAdjustment) tx.occurredAt.plusMillis(1) else tx.occurredAt
         Field(
             stringResource(R.string.detail_field_date),
-            if (dateOnly) f.dates.fullDate(tx.localDate) else f.dates.dateTime(tx.occurredAt),
+            if (dateOnly) f.dates.fullDate(tx.localDate) else f.dates.dateTime(displayInstant),
         )
-        if (row.categoryName != null) {
-            Field(stringResource(R.string.detail_field_category), row.categoryName)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.detail_field_category), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(96.dp))
-                Text(stringResource(R.string.detail_no_category), style = MaterialTheme.typography.bodyLarge)
-                TextButton(onClick = { onEdit(tx.id) }) { Text(stringResource(R.string.detail_set_category)) }
+        if (!isAdjustment) {
+            if (row.categoryName != null) {
+                Field(stringResource(R.string.detail_field_category), row.categoryName)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.detail_field_category), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(96.dp))
+                    Text(stringResource(R.string.detail_no_category), style = MaterialTheme.typography.bodyLarge)
+                    TextButton(onClick = { onEdit(tx.id) }) { Text(stringResource(R.string.detail_set_category)) }
+                }
             }
         }
         tx.note?.takeIf { it.isNotBlank() }?.let { Field(stringResource(R.string.detail_field_note), it) }
         HorizontalDivider()
         Text(stringResource(R.string.detail_field_source), style = MaterialTheme.typography.labelLarge)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(CategoryIcons.forSource(tx.source), contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(
+                if (isAdjustment) Icons.Outlined.Tune else CategoryIcons.forSource(tx.source),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
             Spacer(Modifier.width(8.dp))
             Text(sourceText(row), style = MaterialTheme.typography.bodyMedium)
         }
@@ -202,6 +256,7 @@ private fun DetailContent(row: TransactionDetailRow, onEdit: (String) -> Unit, m
 private fun sourceText(row: TransactionDetailRow): String {
     val f = LocalFormatting.current
     val tx = row.tx
+    if (tx.isAdjustment) return stringResource(R.string.detail_source_adjustment)
     return when (tx.source) {
         TxSource.MANUAL -> stringResource(R.string.detail_source_typed)
         TxSource.IMPORT -> stringResource(
@@ -219,9 +274,16 @@ private fun sourceText(row: TransactionDetailRow): String {
 
 @Composable
 private fun Field(label: String, value: String) {
-    Row {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(96.dp))
-        Text(value, style = MaterialTheme.typography.bodyLarge)
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(value, style = MaterialTheme.typography.bodyLarge)
+        }
+    } else {
+        Row {
+            Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(96.dp))
+            Text(value, style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 

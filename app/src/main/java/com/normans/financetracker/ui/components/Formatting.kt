@@ -35,6 +35,13 @@ class Formatting(
     fun signed(minor: Long, type: TxType): String =
         amount(minor, if (type == TxType.INCOME) SignStyle.INCOME else SignStyle.EXPENSE)
 
+    /** Signed delta for previews and applied adjustments: `+`, `−`, or no sign for zero. */
+    fun signedDelta(minor: Long): String = when {
+        minor > 0L -> amount(minor, SignStyle.INCOME)
+        minor < 0L -> amount(minor, SignStyle.EXPENSE)
+        else -> amount(0L, SignStyle.NONE)
+    }
+
     companion object {
         val Default: Formatting
             get() = Formatting(Locale.getDefault(), CurrencyCatalog.get("MYR"), false, ZoneId::systemDefault)

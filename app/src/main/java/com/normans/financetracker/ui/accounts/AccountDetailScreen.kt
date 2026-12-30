@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,9 +27,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -43,7 +47,7 @@ import com.normans.financetracker.domain.AccountFamily
 import com.normans.financetracker.ui.components.LocalFormatting
 import com.normans.financetracker.ui.components.TransactionRow
 
-/** Account detail: family summary card, aliases, and transaction list (UI.md §P2.4, Requirements 66–69). */
+/** Account detail: family summary card, Adjust Balance, aliases, and transaction list (UI.md §P2.4, Requirements 66–71). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountDetailScreen(
@@ -52,8 +56,36 @@ fun AccountDetailScreen(
     onEdit: (String) -> Unit,
     onOpenTransaction: (String) -> Unit,
     onBackToAccounts: () -> Unit,
+    onMessage: (String) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val adjustState by vm.adjustState.collectAsStateWithLifecycle()
+    val formatting = LocalFormatting.current
+    val resources = LocalResources.current
+    val currentFormatting by rememberUpdatedState(formatting)
+    val currentResources by rememberUpdatedState(resources)
+    val currentOnMessage by rememberUpdatedState(onMessage)
+    val currentOnBackToAccounts by rememberUpdatedState(onBackToAccounts)
+
+    LaunchedEffect(vm) {
+        vm.events.collect { event ->
+            when (event) {
+                is AccountDetailEvent.Adjusted -> currentOnMessage(
+                    formatAdjustedMessage(event.result, event.enteredAvailableCredit, currentFormatting, currentResources),
+                )
+                is AccountDetailEvent.AdjustFailed -> currentOnMessage(
+                    currentResources.getString(
+                        if (event.storageFull) R.string.msg_storage_full else R.string.adjust_error_failed,
+                    ),
+                )
+                AccountDetailEvent.AccountNotFound -> {
+                    currentOnMessage(currentResources.getString(R.string.account_not_found))
+                    currentOnBackToAccounts()
+                }
+            }
+        }
+    }
+
     AccountDetailContent(
         state = state,
         onBack = onBack,
@@ -61,7 +93,25 @@ fun AccountDetailScreen(
         onOpenTransaction = onOpenTransaction,
         onBackToAccounts = onBackToAccounts,
         onRetry = vm::retry,
+        onAdjustBalance = vm::openAdjustBalance,
     )
+
+    val account = state.account
+    if (adjustState.open && account != null) {
+        AdjustBalanceDialog(
+            account = account,
+            dialog = adjustState,
+            onAmountChange = { vm.setAdjustAmount(it, formatting.currency) },
+            onNegativeChange = { vm.setAdjustNegative(it, formatting.currency) },
+            onAvailableCreditChange = { vm.setAdjustAvailableCredit(it, formatting.currency) },
+            onEditAccount = {
+                vm.dismissAdjustBalance()
+                onEdit(account.account.id)
+            },
+            onConfirm = { vm.confirmAdjustBalance(formatting.currency) },
+            onDismiss = vm::dismissAdjustBalance,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +124,7 @@ fun AccountDetailContent(
     onBackToAccounts: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onAdjustBalance: () -> Unit = {},
 ) {
     val item = state.account
     Scaffold(
@@ -119,6 +170,7 @@ fun AccountDetailContent(
                 item(key = "summary") {
                     AccountSummaryCard(
                         item = item,
+                        onAdjustBalance = onAdjustBalance,
                         modifier = Modifier
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .testTag("account_detail_summary"),
@@ -176,7 +228,11 @@ fun AccountDetailContent(
 }
 
 @Composable
-private fun AccountSummaryCard(item: AccountWithBalance, modifier: Modifier = Modifier) {
+private fun AccountSummaryCard(
+    item: AccountWithBalance,
+    onAdjustBalance: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val f = LocalFormatting.current
     val account = item.account
     val balance = item.balance
@@ -246,6 +302,14 @@ private fun AccountSummaryCard(item: AccountWithBalance, modifier: Modifier = Mo
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            FilledTonalButton(
+                onClick = onAdjustBalance,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("account_detail_adjust"),
+            ) {
+                Text(stringResource(R.string.account_adjust_balance))
+            }
         }
     }
 }
