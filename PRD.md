@@ -411,9 +411,32 @@ Spec: `.kiro/specs/finance-tracker/` (Requirements 1–65). Page: `docs/phases/p
 
 Each slice is still offline. Slice 1 is already a usable budget tracker.
 
-### Phase 2 and later
+### Phase 2: money accounts, transfers, matching, and recurring bills (planned)
 
-Not planned. Candidates and what each needs are in `docs/ROADMAP.md`. To start one, follow `docs/README.md` ("Starting a new phase"), then add a section here named "Phase N" with the new behaviour and acceptance lines. Do not edit the Phase 1 text above to add new work.
+Spec: `.kiro/specs/phase-2-money-accounts/` (Requirements 66–96, slices 7–10). Page: `docs/phases/phase-2.md`. The database goes from version 3 to 6, one migration per slice. Everything stays offline and in whole minor units. Where this section and a Phase 1 rule differ, the changes listed on the phase page win.
+
+**Behaviour**
+
+- **Accounts (slice 7).** The person adds accounts of seven types: Savings, Current, Cash, E-wallet, Credit card, BNPL, and Loan. Only the last four digits of a number are kept. A balance is never stored. It is the stated balance (the anchor) plus the transactions after it. Adjust Balance resets the anchor and records the difference as a Balance Adjustment entry that counts in no total. A transaction can be assigned to an account, and existing transactions stay Unassigned. An account with history is archived, or deleted with its transactions unassigned.
+- **Transfers and net worth (slice 8).** A Transfer moves money between accounts and counts as neither income nor spending. A repayment into a loan counts as spending. Once an account exists, Home leads with Net Balance, Total Liquid Cash, and Total Debt. Statement import goes into a chosen account, rows before the stated balance are history only, and the Preview shows the balance before and after.
+- **Matching (slice 9).** A captured notification is matched to an account by the last four digits and their direction, then by name, provider, or alias. A match that fails is saved as Unassigned, never guessed. Own-account transfers are recorded as transfers, and two opposite notifications of the same amount within 15 minutes are merged or suggested as a transfer. Needs review stays as in Phase 1.
+- **Recurring bills (slice 10).** Bills repeat on a schedule, in Auto-Log or Manual Confirm mode, and match the payment when it arrives instead of doubling it. Reminders and the daily work use WorkManager and no exact alarms. The only permissions added are `POST_NOTIFICATIONS`, `WAKE_LOCK`, and `RECEIVE_BOOT_COMPLETED`.
+
+**Acceptance lines**
+
+- With no account added, every Phase 1 figure and capture result is unchanged after the upgrade.
+- An account's balance equals its anchor plus the money in and out after the anchor, and editing, reassigning, or deleting a transaction changes it at once.
+- Right after Adjust Balance, the account shows the value that was entered.
+- A transfer never changes monthly Income or Expenses. A Balance Adjustment never changes Income, Expenses, or the cashflow balance.
+- No full account or card number is stored, shown, or logged.
+- A clear notification lands on the right account, or on none. It never lands on a guessed one.
+- Running the daily work twice writes each bill cycle once.
+- Each database version has a migration, an exported schema, and a test that older rows survive.
+- The manifest has no `INTERNET`, `ACCESS_NETWORK_STATE`, or `FOREGROUND_SERVICE` permission.
+
+### Phase 3 and later
+
+Not planned. Candidates and what each needs are in `docs/ROADMAP.md`. To start one, follow `docs/README.md` ("Starting a new phase"), then add a section here named "Phase N" with the new behaviour and acceptance lines. Do not edit the text of earlier phases above to add new work.
 
 ## 15. Open questions
 
