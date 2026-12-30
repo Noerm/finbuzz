@@ -33,6 +33,14 @@ fun accountTypeLabel(type: AccountType): String = stringResource(
     },
 )
 
+/** Formats an account name with its masked last 4 digits and optional archived suffix (Requirements 67.3, 72). */
+@Composable
+fun accountDisplayLabel(name: String, maskedNumber: String?, archived: Boolean = false): String {
+    val separator = stringResource(R.string.row_separator)
+    val base = if (maskedNumber != null) "$name$separator$maskedNumber" else name
+    return if (archived) stringResource(R.string.account_archived_label, base) else base
+}
+
 /**
  * Utilization text and progress bar for revolving credit accounts (Requirement 68.3).
  * Progress bar clamps to 0–100 while the text prints the real percent. Negative outstanding

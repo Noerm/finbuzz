@@ -196,7 +196,7 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     vm = vm,
                     onBack = { nav.popBackStack() },
                     onEdit = { nav.navigate(EditAccountRoute(it)) },
-                    onOpenTransaction = { nav.navigate(DetailRoute(it)) },
+                    onOpenTransaction = { nav.navigate(DetailRoute(it, fromAccount = true)) },
                     onBackToAccounts = { nav.popBackStack(AccountsRoute, inclusive = false) },
                     onMessage = { text -> scope.launch { snackbar.showSnackbar(text) } },
                 )
@@ -255,24 +255,44 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                         main.post(UserMessage(R.string.msg_saved))
                         nav.navigateToTab(HomeRoute)
                     },
+                    onSavedBalanceUnchanged = { tx ->
+                        main.showSaved(YearMonth.from(tx.localDate), tx.id)
+                        main.post(UserMessage(R.string.msg_saved_balance_unchanged))
+                        nav.navigateToTab(HomeRoute)
+                    },
                     onSaveFailed = { main.post(saveFailedMessage(it)) },
                     onLeave = { nav.navigateToTab(HomeRoute) },
                 )
             }
             composable<DetailRoute> { entry ->
-                val id = entry.toRoute<DetailRoute>().id
-                val vm: DetailViewModel = viewModel(factory = viewModelFactory { initializer { DetailViewModel(id, container.ledger) } })
+                val route = entry.toRoute<DetailRoute>()
+                val id = route.id
+                val fromAccount = route.fromAccount
+                val vm: DetailViewModel = viewModel(
+                    factory = viewModelFactory { initializer { DetailViewModel(id, container.ledger, container.accounts) } },
+                )
                 DetailScreen(
                     vm = vm,
                     onBack = { nav.popBackStack() },
                     onEdit = { nav.navigate(EditRoute(it)) },
                     onDeleted = { month ->
-                        main.selectMonth(month)
                         main.post(UserMessage(R.string.msg_deleted))
-                        nav.popBackStack(HomeRoute, inclusive = false)
+                        if (fromAccount) {
+                            nav.popBackStack()
+                        } else {
+                            main.selectMonth(month)
+                            nav.popBackStack(HomeRoute, inclusive = false)
+                        }
                     },
                     onDeleteFailed = { main.post(UserMessage(R.string.msg_delete_failed)) },
-                    onBackToHome = { nav.popBackStack(HomeRoute, inclusive = false) },
+                    onBackToHome = {
+                        if (fromAccount) {
+                            nav.popBackStack()
+                        } else {
+                            nav.popBackStack(HomeRoute, inclusive = false)
+                        }
+                    },
+                    onMessage = { text -> scope.launch { snackbar.showSnackbar(text) } },
                 )
             }
             composable<ImportRoute> { entry ->
@@ -358,6 +378,14 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                         scope.launch { snackbar.showSnackbar(resources.getString(R.string.review_saved, dates.month(YearMonth.from(tx.localDate)))) }
                         nav.popBackStack()
                     },
+                    onSavedBalanceUnchanged = { tx ->
+                        scope.launch {
+                            snackbar.showSnackbar(
+                                resources.getString(R.string.review_saved_balance_unchanged, dates.month(YearMonth.from(tx.localDate))),
+                            )
+                        }
+                        nav.popBackStack()
+                    },
                     onSaveFailed = { main.post(saveFailedMessage(it)) },
                     onBack = { nav.popBackStack() },
                 )
@@ -386,6 +414,10 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                         main.post(UserMessage(R.string.msg_saved))
                         nav.popBackStack()
                     },
+                    onDoneBalanceUnchanged = {
+                        main.post(UserMessage(R.string.msg_saved_balance_unchanged))
+                        nav.popBackStack()
+                    },
                     onSaveFailed = { main.post(saveFailedMessage(it)) },
                     onBack = { nav.popBackStack() },
                 )
@@ -401,6 +433,7 @@ private fun formFactory(container: AppContainer, editId: String?, reviewItemId: 
             editId, handle, container.ledger, container.settings, container.categories, container.time,
             reviewItemId = reviewItemId,
             reviews = container.reviews,
+            accounts = container.accounts,
         )
     }
 }

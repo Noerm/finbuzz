@@ -17,7 +17,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class AccountDetailRoute(val id: String)
 @Serializable data object AddAccountRoute
 @Serializable data class EditAccountRoute(val id: String)
-@Serializable data class DetailRoute(val id: String)
+@Serializable data class DetailRoute(val id: String, val fromAccount: Boolean = false)
 @Serializable data class EditRoute(val id: String)
 @Serializable data object CurrencyPickerRoute
 @Serializable data object CategoriesRoute
