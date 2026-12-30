@@ -34,6 +34,7 @@ Strings are in `res/values/strings.xml`. Database schemas are exported to `app/s
 
 ```
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # java on PATH is 1.8
+export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"                  # or set sdk.dir in local.properties
 ./gradlew :app:testDebugUnitTest :app:lintDebug verifyManifestPermissions :app:assembleRelease --continue --console=plain
 ```
 

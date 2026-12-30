@@ -141,6 +141,8 @@ When one amount and a direction are found, the app writes the transaction immedi
 
 **When it does not auto-register.** If the text has no amount, more than one amount, or no direction, the notification goes to a local Needs review list. Those items do not change the balance. From that list the person can save a corrected transaction or dismiss the item. Raw notification text for a dismissed or saved item is deleted. Review items older than 30 days are deleted without being written to the ledger.
 
+**Limits added after Phase 1 closed.** Only RM amounts are read, and they are saved directly only when the currency is MYR. A failed, requested, pending or offered payment goes to Needs review. A message that mentions a TAC, OTP or other security code is ignored and never stored, as are approval prompts and promotions with no amount. Requirements 7 and 38 in `.kiro/specs/finance-tracker/requirements.md` carry the acceptance lines.
+
 **Duplicates.** Payment apps often update the same notification. The same notification key, or the same app plus the same amount plus the same title within two minutes, updates the existing row instead of adding another one.
 
 **Missed notifications.** The listener only sees notifications posted while access is on and the listener is allowed to run. It does not pull history from the payment app. A payment with no notification, or a notification posted while capture was off, is entered by hand or picked up later from a statement import.

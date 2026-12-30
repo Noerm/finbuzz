@@ -441,3 +441,8 @@ Screens above describe the first approved design. Each phase records here what i
 - **§5.3 Import preview** gains a "Change columns" text button for files read through their columns. If rows were edited, it first asks "Change columns?" with "Your edits to these rows will be lost.", with Change columns and Cancel.
 - **§5.3 Import preview** gains a totals line for PDFs that print totals: "Matches the statement's totals." or a banner "These rows don't add up to the statement's totals. Check for missing or misread rows." followed by the difference. Saving stays enabled.
 - **§5.1** "None of the N lines could be read." now also covers PDF tables whose rows all fail.
+
+### Phase 1, after close (2026-12-29 to 2026-12-30): notification capture fixes
+
+- **§6 Payment capture:** **Allow access** and **Turn on again** first show "Before you allow access". The §6 table above already describes it.
+- **§7 Needs review** gains the reason chip "Amount is in RM", for a captured RM amount while the currency is not MYR. No amount is filled in.

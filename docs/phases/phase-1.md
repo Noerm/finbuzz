@@ -28,6 +28,19 @@ Requirement 10 (iOS) was not built: the project is Android only.
 
 The slice task lists, with per-task requirement references, are in the spec's `tasks.md`.
 
+## Changes after close
+
+Fixes made after the `phase-1` tag. The table above keeps the figures from the day the phase closed.
+
+| Date | Change |
+|---|---|
+| 2026-12-11 | Card statements with boxed cells and a translated heading line are read |
+| 2026-12-29 | Notifications for money that has not moved (failed, requested, pending, offers) wait in Needs review |
+| 2026-12-29 | RM amounts wait in Needs review when the currency is not MYR |
+| 2026-12-30 | Maybank money-in wording is read as income; security-code messages are ignored; content is read only for selected apps while capture is on; a notice explains notification access before opening settings |
+
+On 2026-12-31, unit tests and lint passed: 320 tests, no failures, 1 optional test skipped. Device tests were not run.
+
 ## How a statement import works
 
 ```

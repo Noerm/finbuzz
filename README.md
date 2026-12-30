@@ -19,7 +19,8 @@ Finance Tracker: an offline Android app for tracking income and expenses, with a
 ## Known limits in Phase 1
 
 - Only statements from made-up banks and Maybank samples have been tested. Statements from other banks may need Match columns or a fix.
-- Notification capture was built separately and is checked by tests only, not against many real notifications.
+- Notification capture is checked by tests and a few emulator runs, not against many real notifications.
+- Capture reads RM amounts only, and has wording rules for Maybank alone.
 - Own-account transfers are titled "Own account ending …". Matching a transfer's REF number to avoid double entries is not built.
 - The release APK is signed with the debug key. It is for your own phone, not for sharing or the Play Store.
 - A few tests fail occasionally and pass on rerun. The 500-row PDF timing test can miss its 5-second limit on a busy emulator.
@@ -28,8 +29,11 @@ Finance Tracker: an offline Android app for tracking income and expenses, with a
 
 Kotlin, Jetpack Compose, Room. Android 8.0 (API 26) or newer.
 
+Gradle needs a JDK and the Android SDK. In Git Bash on Windows:
+
 ```
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"   # or set sdk.dir in local.properties
 ./gradlew :app:testDebugUnitTest :app:lintDebug verifyManifestPermissions :app:assembleRelease
 ```
 
