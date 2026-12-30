@@ -62,6 +62,24 @@ fun MoneyText(
     )
 }
 
+/** Neutral, unsigned amount used for Balance Adjustments and similar non-directional figures. */
+@Composable
+fun NeutralMoneyText(
+    amountMinor: Long,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val f = LocalFormatting.current
+    Text(
+        text = f.amount(amountMinor, SignStyle.NONE),
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = 1,
+    )
+}
+
 @Composable
 fun BalanceText(amountMinor: Long?, modifier: Modifier = Modifier, style: TextStyle, placeholder: String) {
     val f = LocalFormatting.current

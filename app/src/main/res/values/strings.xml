@@ -4,6 +4,7 @@
 
     <!-- Navigation -->
     <string name="tab_home">Home</string>
+    <string name="tab_accounts">Accounts</string>
     <string name="tab_add">Add</string>
     <string name="tab_settings">Settings</string>
     <string name="action_back">Back</string>
@@ -34,6 +35,10 @@
     <string name="row_spoken_expense">Expense, %1$s, minus %2$s, %3$s</string>
     <string name="row_spoken_income">Income, %1$s, plus %2$s, %3$s</string>
     <string name="row_spoken_category">, %1$s</string>
+    <string name="row_balance_adjustment">Balance Adjustment</string>
+    <string name="row_spoken_adjustment">Balance Adjustment, %1$s, %2$s</string>
+    <string name="row_spoken_not_counted">, not counted in balance</string>
+    <string name="account_row_not_counted">History only · Not in balance</string>
     <string name="source_imported">Imported</string>
     <string name="source_captured">Captured</string>
 
@@ -315,4 +320,98 @@
     <string name="corrupt_title">Finance Tracker can\'t open its data.</string>
     <string name="corrupt_body">Your data file was left untouched. Reinstalling the app will delete it.</string>
     <string name="corrupt_close">Close app</string>
+
+    <!-- Accounts (UI.md §P2.2–P2.4, Requirements 66–69) -->
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_add">Add account</string>
+    <string name="accounts_section_assets">Assets</string>
+    <string name="accounts_section_debt">Debt</string>
+    <string name="accounts_empty_title">No accounts yet.</string>
+    <string name="accounts_empty_body">Add your bank accounts, e-wallets, cards, or loans to track balances and net worth.</string>
+    <string name="accounts_load_error">Couldn\'t load your accounts.</string>
+    <string name="accounts_try_again">Try again</string>
+
+    <!-- Account types (Requirement 66.1) -->
+    <string name="account_type_savings">Savings</string>
+    <string name="account_type_current">Current</string>
+    <string name="account_type_cash">Cash</string>
+    <string name="account_type_e_wallet">E-wallet</string>
+    <string name="account_type_credit_card">Credit card</string>
+    <string name="account_type_bnpl">BNPL</string>
+    <string name="account_type_loan">Loan</string>
+
+    <!-- Account card & detail -->
+    <string name="account_detail_title">Account</string>
+    <string name="account_edit">Edit account</string>
+    <string name="account_balance_label">Balance</string>
+    <string name="account_available_label">Available credit</string>
+    <string name="account_available_short">Available: %1$s</string>
+    <string name="account_outstanding_label">Outstanding</string>
+    <string name="account_outstanding_short">Outstanding: %1$s</string>
+    <string name="account_in_credit_label">In credit</string>
+    <string name="account_in_credit_short">In credit %1$s</string>
+    <string name="account_used_format">Used: %1$s / %2$s (%3$d%%)</string>
+    <string name="account_in_credit_limit_format">In credit %1$s · Limit %2$s (%3$d%%)</string>
+    <string name="account_utilization_spoken">%1$d%% credit used</string>
+    <string name="account_paid_off">Paid off %1$d%%</string>
+    <string name="account_next_statement">Next statement %1$s</string>
+    <string name="account_due_day">Due day %1$d</string>
+    <string name="account_anchored_at">Balance anchored %1$s</string>
+    <string name="account_aliases_line">Aliases: %1$s</string>
+    <string name="account_transactions_section">Transactions</string>
+    <string name="account_transactions_empty">No transactions on this account yet.</string>
+    <string name="account_not_found">This account no longer exists.</string>
+    <string name="account_back_to_list">Back to Accounts</string>
+    <string name="account_detail_load_error">Couldn\'t load this account.</string>
+
+    <!-- Account form (Requirements 66–69) -->
+    <string name="account_form_add_title">Add account</string>
+    <string name="account_form_edit_title">Edit account</string>
+    <string name="account_form_name">Account name</string>
+    <string name="account_form_type">Account type</string>
+    <string name="account_form_type_locked_helper">Account type can\'t switch between asset, credit, and loan while transactions exist.</string>
+    <string name="account_form_provider">Bank or provider</string>
+    <string name="account_form_provider_suggestions">Show suggested providers</string>
+    <string name="account_form_last4">Last 4 digits</string>
+    <string name="account_form_last4_helper">Optional · Shown as **** 1234</string>
+    <string name="account_form_last4_prefix">****\u0020</string>
+    <string name="account_form_current_balance">Current balance</string>
+    <string name="account_form_balance_positive">Positive (+)</string>
+    <string name="account_form_balance_negative">Negative (−)</string>
+    <string name="account_form_credit_limit">Credit limit</string>
+    <string name="account_form_mode_outstanding">Outstanding</string>
+    <string name="account_form_mode_available">Available credit</string>
+    <string name="account_form_outstanding">Outstanding amount</string>
+    <string name="account_form_available_credit">Available credit</string>
+    <string name="account_form_anchor_note">Starting balance as of now. No transaction is written.</string>
+    <string name="account_form_edit_balance_note">Use Adjust Balance on the account screen to change the balance.</string>
+    <string name="account_form_principal">Original principal (optional)</string>
+    <string name="account_form_billing_section">Billing cycle (optional)</string>
+    <string name="account_form_statement_date">Statement date</string>
+    <string name="account_form_choose_date">Choose date</string>
+    <string name="account_form_clear_date">Clear statement date</string>
+    <string name="account_form_statement_helper">Repeats monthly on this day. Does not change balances.</string>
+    <string name="account_form_due_day">Payment due day (1–31)</string>
+    <string name="account_form_due_day_helper">Optional · Falls on the last day in shorter months.</string>
+    <string name="account_form_aliases_section">Notification aliases (optional)</string>
+    <string name="account_form_linked_apps">Linked apps</string>
+    <string name="account_form_pick_apps">Choose apps</string>
+    <string name="account_form_keywords">Keywords</string>
+    <string name="account_form_keyword_hint">Keyword</string>
+    <string name="account_form_keyword_add">Add</string>
+    <string name="account_form_remove_alias">Remove %1$s</string>
+    <string name="account_form_apps_sheet_title">Linked apps</string>
+    <string name="account_form_apps_done">Done</string>
+    <string name="account_form_discard_title">Discard changes?</string>
+    <string name="account_form_error_name">Enter an account name</string>
+    <string name="account_form_error_provider">Enter a bank or provider</string>
+    <string name="account_form_error_last4">Enter exactly 4 digits</string>
+    <string name="account_form_error_balance">Enter the current balance</string>
+    <string name="account_form_error_outstanding">Enter the outstanding amount</string>
+    <string name="account_form_error_available">Enter available credit</string>
+    <string name="account_form_error_credit_limit">Enter a credit limit greater than 0</string>
+    <string name="account_form_error_principal">Original principal must be greater than 0</string>
+    <string name="account_form_error_due_day">Enter a day from 1 to 31</string>
+    <string name="account_form_error_available_type">Available credit applies to credit cards and BNPL only</string>
+    <string name="account_form_error_type_locked">Type cannot change between asset, credit, and loan while the account has transactions</string>
 </resources>
