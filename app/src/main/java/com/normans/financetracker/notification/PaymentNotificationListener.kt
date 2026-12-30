@@ -15,7 +15,7 @@ import java.time.Instant
 
 /**
  * Reads payment-app notifications on this phone (PRD §8.2). It acts only for packages the person
- * selected while capture is on; [CaptureProcessor] enforces both. Nothing posted while it was not
+ * selected while capture is on; [CaptureProcessor] enforces both before any content is read. Nothing posted while it was not
  * running is read back, and nothing here touches the network or logs notification content.
  */
 class PaymentNotificationListener : NotificationListenerService() {
@@ -31,18 +31,8 @@ class PaymentNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val notification = sbn.notification ?: return
-        val extras = notification.extras
-        val incoming = IncomingNotification(
-            packageName = sbn.packageName,
-            appLabel = labelOf(sbn.packageName),
-            key = sbn.key,
-            createdAtMillis = notification.`when`,
-            postedAt = Instant.ofEpochMilli(sbn.postTime),
-            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString(),
-        )
         scope.launch {
-            val result = container.capture.process(incoming)
+            val result = container.capture.deliver(sbn.packageName) { read(sbn, notification) }
             AppLog.event(
                 when (result) {
                     CaptureResult.Ignored -> "capture_ignored"
@@ -58,6 +48,19 @@ class PaymentNotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun read(sbn: StatusBarNotification, notification: Notification): IncomingNotification {
+        val extras = notification.extras
+        return IncomingNotification(
+            packageName = sbn.packageName,
+            appLabel = labelOf(sbn.packageName),
+            key = sbn.key,
+            createdAtMillis = notification.`when`,
+            postedAt = Instant.ofEpochMilli(sbn.postTime),
+            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString(),
+        )
     }
 
     private fun labelOf(packageName: String): String = try {

@@ -138,6 +138,9 @@ interface ReviewDao {
     @Query("SELECT * FROM review_items ORDER BY posted_at DESC")
     fun all(): Flow<List<ReviewItemEntity>>
 
+    @Query("SELECT * FROM review_items")
+    suspend fun allOnce(): List<ReviewItemEntity>
+
     @Query("SELECT COUNT(*) FROM review_items")
     fun count(): Flow<Int>
 

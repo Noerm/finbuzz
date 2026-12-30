@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,6 +52,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -95,12 +101,23 @@ fun CaptureSection(
     }
     LaunchedEffect(vm) { vm.failures.collect(onFailure) }
 
+    var explainingAccess by rememberSaveable { mutableStateOf(false) }
     val openAccessSettings = {
         try {
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
             onFailure(UserMessage(R.string.capture_settings_unavailable))
         }
+    }
+
+    if (explainingAccess) {
+        AccessNotice(
+            onContinue = {
+                explainingAccess = false
+                openAccessSettings()
+            },
+            onDismiss = { explainingAccess = false },
+        )
     }
 
     Column {
@@ -119,7 +136,7 @@ fun CaptureSection(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
-                    TextButton(onClick = openAccessSettings, modifier = Modifier.testTag("capture_turn_on_again")) {
+                    TextButton(onClick = { explainingAccess = true }, modifier = Modifier.testTag("capture_turn_on_again")) {
                         Text(stringResource(R.string.capture_turn_on_again))
                     }
                 }
@@ -135,7 +152,7 @@ fun CaptureSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.capture_access_off), modifier = Modifier.testTag("capture_access_state"))
                         Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = openAccessSettings, modifier = Modifier.testTag("capture_allow_access")) {
+                        OutlinedButton(onClick = { explainingAccess = true }, modifier = Modifier.testTag("capture_allow_access")) {
                             Text(stringResource(R.string.capture_allow_access))
                         }
                     }
@@ -185,6 +202,24 @@ fun CaptureSection(
                 .testTag("capture_review_row"),
         ) { Text(stringResource(R.string.capture_review)) }
     }
+}
+
+/** Shown before Android's own warning, which says the app can read every notification. */
+@Composable
+private fun AccessNotice(onContinue: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.capture_notice_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = spacedBy(12.dp)) {
+                Text(stringResource(R.string.capture_notice_android))
+                Text(stringResource(R.string.capture_notice_reads))
+            }
+        },
+        confirmButton = { TextButton(onClick = onContinue) { Text(stringResource(R.string.capture_notice_continue)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.capture_notice_dismiss)) } },
+        modifier = Modifier.testTag("capture_access_notice"),
+    )
 }
 
 /** Settings › Payment apps (UI.md §6.2): installed launchable apps with a checkbox each. */

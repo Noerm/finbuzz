@@ -48,6 +48,16 @@ object ProviderRegistry {
     /** Where a counterparty name stops: a REF label, a new sentence, or the end of the text. */
     private const val NAME_END = """(?:\.?\s+REF\b|\.\s+\p{Lu}\p{Ll}|\.?\s*$|\.?\s*\n)"""
 
+    /** Maybank's money-in wording, whose title can read "Money Sent". */
+    private val moneyIn = ProviderRule(
+        name = "money received",
+        pattern = Regex(
+            """(?i:\byou(?:${APOS}ve|\s+have)\s+(?:just\s+)?received\s+$RM_AMOUNT\s+from\s+)(.+?)(?:\s+on\s+\d|$NAME_END)""",
+        ),
+        type = TxType.INCOME,
+        titleTemplate = "{1}",
+    )
+
     /** First parser set (design.md, "Slice 3 handoff"): the two transfer wordings from the samples. */
     private val transferOut = listOf(
         ProviderRule(
@@ -64,5 +74,5 @@ object ProviderRegistry {
         ),
     )
 
-    val rules: List<ProviderRule> = transferOut
+    val rules: List<ProviderRule> = transferOut + moneyIn
 }

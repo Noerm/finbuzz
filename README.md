@@ -14,7 +14,7 @@ Finance Tracker: an offline Android app for tracking income and expenses, with a
   - English and Malay column names. Money in or out comes from separate columns, signs, DR/CR markers, or the running balance.
   - When the app can't tell which column is which, Match columns asks, and remembers the answer for that bank's next statement.
   - The Preview checks the rows against the statement's printed totals, flags possible duplicates, and writes nothing until you confirm.
-- **Notification capture:** reads notifications from the payment apps you select, with extra rules for Maybank transfers. A clear RM payment is saved to the ledger when your currency is MYR. Anything else it reads, such as an unclear, failed or requested payment, waits in Needs review.
+- **Notification capture:** reads notifications from the payment apps you select, with extra rules for Maybank transfers. A clear RM payment is saved to the ledger when your currency is MYR. Messages that mention a TAC, OTP or other security code are ignored and never stored, and so are approval prompts and promotions with no amount. Anything else it reads, such as an unclear, failed or requested payment, waits in Needs review.
 
 ## Known limits in Phase 1
 

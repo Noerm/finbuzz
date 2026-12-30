@@ -256,4 +256,65 @@ class CaptureProcessorTest {
         reviews.purgeExpired()
         assertEquals(1, t.db.reviewItems().all().first().size)
     }
+
+    @Test fun ignoredMessageStoresNothing() = runTest {
+        assertEquals(CaptureResult.Ignored, processor.process(note("You have a transaction to be approved")))
+        assertEquals(0, t.db.transactions().count())
+        assertTrue(t.db.reviewItems().all().first().isEmpty())
+    }
+
+    private suspend fun timesRead(packageName: String): Int {
+        var reads = 0
+        processor.deliver(packageName) {
+            reads++
+            note("Paid RM 5.00 to Shop", packageName = packageName)
+        }
+        return reads
+    }
+
+    @Test fun contentIsReadOnlyForASelectedAppWhileCaptureIsOn() = runTest {
+        assertEquals(0, timesRead("other.app"))
+        settings.setCaptureEnabled(false)
+        assertEquals(0, timesRead(pkg))
+        settings.setCaptureEnabled(true)
+        assertEquals(1, timesRead(pkg))
+        assertEquals(1, rows().size)
+    }
+
+    @Test fun storedTextWithASecurityCodeIsDeleted() = runTest {
+        processor.process(note("You have a new transfer.", key = "keep"))
+        // An item queued by an earlier version of the app, which kept such messages.
+        val kept = t.db.reviewItems().all().first().single()
+        t.db.reviewItems().insert(kept.copy(id = "old", notificationKey = "old", rawText = "Pay\nTAC 000000"))
+        reviews.purgeExpired()
+        assertEquals(listOf(kept.id), t.db.reviewItems().all().first().map { it.id })
+    }
+
+    @Test fun clearUpdateRemovesTheEarlierReviewItem() = runTest {
+        processor.process(note("You have a new transfer."))
+        assertEquals(CaptureResult.Inserted, processor.process(note("Paid RM 5.00 to Shop")))
+        assertTrue(t.db.reviewItems().all().first().isEmpty())
+        assertEquals(1, rows().size)
+    }
+
+    private suspend fun saveOnlyReviewItem() {
+        val item = t.db.reviewItems().all().first().single()
+        val date = item.postedAt.atZone(t.time.zone()).toLocalDate()
+        val draft = TransactionDraft(TxType.EXPENSE, 500, "Shop", null, null, Occurrence(item.postedAt, 480, date))
+        assertEquals(WriteResult.Success, reviews.saveAsTransaction(item.id, draft, "MYR").first)
+    }
+
+    @Test fun savedReviewItemDeliveredAgainIsNotQueuedAgain() = runTest {
+        processor.process(note("RM 5.00 Shop"))
+        saveOnlyReviewItem()
+        assertEquals(CaptureResult.Ignored, processor.process(note("RM 5.00 Shop")))
+        assertTrue(t.db.reviewItems().all().first().isEmpty())
+        assertEquals(1, rows().size)
+    }
+
+    @Test fun savedPaymentLaterReportedFailedIsStillHeldForReview() = runTest {
+        processor.process(note("Paid RM 5.00 to Shop"))
+        assertEquals(CaptureResult.Reviewed, processor.process(note("Payment of RM 5.00 to Shop failed")))
+        assertEquals(1, t.db.reviewItems().all().first().size)
+    }
 }

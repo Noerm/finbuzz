@@ -161,4 +161,54 @@ class NotificationParserTest {
         assertTrue(custom.parse("pkg.one", null, "Moved RM 4.00") is ParseOutcome.Clear)
         assertTrue(custom.parse("pkg.two", null, "Moved RM 4.00") is ParseOutcome.NeedsReview)
     }
+
+    // Money coming in, under a title that says "Sent".
+
+    @Test fun moneyReceivedIsIncomeEvenUnderAMoneySentTitle() {
+        val out = clear("Maybank2u: Money Sent", "You've just received RM 1,234.00 from SITI A. REF: XX000000000M")
+        assertEquals(TxType.INCOME, out.type)
+        assertEquals(123_400L, out.amountMinor)
+        assertEquals("SITI A", out.title)
+    }
+
+    @Test fun someoneSendingMoneyToThePersonIsNotAnExpense() {
+        assertHeld("Ali sent you RM20.00")
+        assertHeld("RM20.00 has been sent to your wallet")
+    }
+
+    @Test fun approvalPromptWithAnAmountIsNotSpending() =
+        assertHeld("RM250.00 sent for checking: tap to approve this transfer.")
+
+    // Security codes are confidential: whatever else the message says, nothing is taken from it.
+
+    @Test fun messagesWithASecurityCodeAreIgnored() {
+        assertIgnored(null, "TAC 000000 sent for RM500.00 transfer.")
+        assertIgnored("Your OTP", "000000. RM250.00 at Kedai A.")
+        assertIgnored(null, "Your one-time password is 000000")
+        assertIgnored(null, "000000 is your verification code")
+        assertIgnored(null, "Transaction Authorisation Code: 000000")
+        assertIgnored("Maybank2u", "You've transferred RM 8.00 to SITI AMINAH. Never share your TAC.")
+        assertIgnored(null, "You've just received RM 5.00 from ALI. otp: 000000")
+    }
+
+    @Test fun wordsThatOnlyContainThoseLettersAreNotCodes() {
+        assertEquals(TxType.EXPENSE, clear(null, "Paid RM 5.00 to Tactical Shop").type)
+    }
+
+    // Messages with no amount that record nothing.
+
+    private fun assertIgnored(title: String?, text: String) =
+        assertEquals(text, ParseOutcome.Ignore, parser.parse("any.app", title, text))
+
+    @Test fun approvalPromptWithoutAnAmountIsIgnored() =
+        assertIgnored("Maybank", "You have a Maybank2u transaction to be approved")
+
+    @Test fun promotionWithoutAnAmountIsIgnored() = assertIgnored(
+        "Bigger saving with indoor fun!",
+        "Enjoy exclusive deals with our Cards/Wallet on exciting experiences all year round. T&Cs apply.",
+    )
+
+    @Test fun paymentWithoutAnAmountIsStillReviewedDespitePromoWording() {
+        assertEquals(ReviewReason.NO_AMOUNT, review(null, "Payment successful. T&Cs apply.").reason)
+    }
 }

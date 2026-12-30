@@ -579,7 +579,7 @@ Built later from `agents/claude-code.md`, which says to follow the existing Room
 
     "You’ve transferred RM … to …" is money out; `agents/claude-code.md`'s direction words don't include "transferred", so the Maybank parser adds it. The title is the counterparty after "to". When the counterparty is the person's own account, the title says so and keeps the account ending, as the person asked. Only RM amounts count, so account endings and the REF are not amounts. Accept both ’ and ' in "You’ve". The first sample was cut off after "Did not perform this"; the parser needs only the first sentence.
 - **Still open for slice 3:**
-  - Maybank's money-in wording: no sample yet. Until one arrives, incoming payments rely on the PRD's generic words (received, refund, credited, incoming) and go to Needs review when those don't match.
+  - Maybank's money-in wording (sample received 2026-12-30): "You've just received RM … from … REF: …" under the title "Maybank2u: Money Sent". A provider rule reads it as income. Other incoming payments rely on the PRD's generic words (received, refund, credited, incoming) and go to Needs review when those don't match.
   - Which Maybank app posts these notifications, and its package name, to confirm on the person's phone.
   - Optional, needs the person's approval because it extends PRD §10: Maybank statements show a reference such as `123456789Q` on QR transfer rows, in the same format as the notification's REF. If the values match for the same payment (not yet checked), storing the REF on captured rows would let a statement import flag the matching row even when the titles differ. Own-account transfers carry no such reference in the statement, so an import can't flag them; the person unticks them in the Preview.
 

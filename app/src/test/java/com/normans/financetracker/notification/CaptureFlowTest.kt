@@ -1,5 +1,8 @@
 package com.normans.financetracker.notification
 
+import android.provider.Settings
+import org.junit.Assert.assertNull
+import org.robolectric.Shadows.shadowOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -124,6 +127,34 @@ class CaptureFlowTest {
         assertEquals(1, runBlocking { c.db.transactions().count() })
     }
 
+    private fun startedSettings(): String? = shadowOf(app).nextStartedActivity?.action
+
+    private fun tapAllowAccess() {
+        accessGranted = false
+        launch()
+        openSettings()
+        while (shadowOf(app).nextStartedActivity != null) Unit
+        compose.onNodeWithTag("capture_allow_access").performClick()
+        waitForTag("capture_access_notice")
+    }
+
+    @Test fun allowAccessExplainsFirstThenOpensTheSystemSettings() {
+        tapAllowAccess()
+        compose.onNodeWithText("Android will warn", substring = true).assertIsDisplayed()
+        assertNull(startedSettings())
+
+        compose.onNodeWithText("Continue").performClick()
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, startedSettings())
+        compose.onNodeWithTag("capture_access_notice").assertDoesNotExist()
+    }
+
+    @Test fun notNowLeavesAccessAlone() {
+        tapAllowAccess()
+        compose.onNodeWithText("Not now").performClick()
+        compose.onNodeWithTag("capture_access_notice").assertDoesNotExist()
+        assertNull(startedSettings())
+    }
+
     @Test fun accessGrantedAllowsTurningCaptureOnAndOff() {
         val c = launch()
         openSettings()
@@ -149,7 +180,7 @@ class CaptureFlowTest {
 
         compose.onNodeWithTag("app_$pkg").performClick()
         compose.waitUntil(10_000) { runBlocking { c.settings.current()!!.captureAppIds } == listOf(pkg) }
-        assertTrue(gone("Select at least one app"))
+        compose.waitUntil(10_000) { gone("Select at least one app") }
     }
 
     @Test fun paymentAppsSearchWithNoMatchShowsTheMessage() {

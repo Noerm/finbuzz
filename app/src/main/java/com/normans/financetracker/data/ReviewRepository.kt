@@ -8,6 +8,7 @@ import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.ReviewItemEntity
 import com.normans.financetracker.data.db.TransactionEntity
 import com.normans.financetracker.domain.TxSource
+import com.normans.financetracker.notification.SecurityCodes
 import kotlinx.coroutines.flow.Flow
 import java.time.Duration
 import java.util.UUID
@@ -25,9 +26,13 @@ class ReviewRepository(private val db: AppDatabase, private val time: TimeSource
     /** Removes the item and its raw text for good (Dismiss, after the Undo snackbar ends). */
     suspend fun delete(id: String): WriteResult = runWrite("review_delete") { dao.delete(id) }
 
-    /** Deletes items older than 30 days without writing anything to the ledger. */
+    /**
+     * Deletes items older than 30 days, and any text holding a security code that an earlier version
+     * kept, without writing anything to the ledger.
+     */
     suspend fun purgeExpired(): WriteResult = runWrite("review_purge") {
         dao.purgeBefore(time.now().minus(RETENTION))
+        dao.allOnce().filter { SecurityCodes.mentionedIn(it.rawText) }.forEach { dao.delete(it.id) }
     }
 
     /**
@@ -61,7 +66,7 @@ class ReviewRepository(private val db: AppDatabase, private val time: TimeSource
                         importBatchId = null,
                         sourceHash = null,
                         sourceApp = item.sourceApp,
-                        notificationKey = null,
+                        notificationKey = item.notificationKey,
                         createdAt = now,
                         updatedAt = now,
                     )

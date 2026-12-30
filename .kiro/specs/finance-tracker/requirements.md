@@ -160,6 +160,7 @@ Source: PRD §8.2 acceptance 2; PRD §10 as changed in the review on 2026-12-11 
 #### Acceptance Criteria
 
 1. WHEN a notification with the same notification key and the same created time as a captured row is delivered again, THE Capture service SHALL update that row and SHALL NOT insert another.
+    A row saved from Needs review is a captured row: a second delivery SHALL NOT queue it again unless it says the payment failed. A clear delivery SHALL remove any Needs review item with the same identity.
 2. WHEN a notification from the same app with the same absolute amount and the same normalized title arrives within two minutes of a captured row, THE Capture service SHALL update that row instead of inserting another.
 3. WHEN a notification has the same notification key as a captured row but a different created time, THE Capture service SHALL treat it as a different payment, unless criterion 2 matches it.
 
@@ -178,6 +179,10 @@ Source: PRD §8.2 acceptance 3. Slice 3.
 5. THE App SHALL delete Needs review items older than 30 days without writing them to the Ledger.
 6. WHEN a notification has no matching provider rule and says the money has not moved (failed, declined, not paid, requested, still to come, or an offer), THE Capture service SHALL add a Needs review item and SHALL NOT write a transaction.
 7. WHILE the currency setting is not MYR, WHEN a notification holds an RM amount, THE Capture service SHALL add a Needs review item with no amount filled in and SHALL NOT write a transaction.
+8. WHEN a notification holds no RM amount and no direction word, and is an approval prompt or a promotion, THE Capture service SHALL ignore it and SHALL NOT store its text. This is the exception to criterion 1.
+9. WHEN a notification asks for approval, or says someone "sent you" money, and no provider rule matches, THE Capture service SHALL add a Needs review item and SHALL NOT write a transaction.
+10. WHEN a notification says "You've received RM {amount} from {name}", THE Capture service SHALL write an income titled with the name, even if the title says "Sent".
+11. WHEN a notification mentions a security code (TAC, OTP, one-time password, verification, security or authorisation code), THE Capture service SHALL ignore it, whatever else it says: no transaction, no Needs review item, and no stored or logged text. THE App SHALL delete any Needs review item that already holds such text. This overrides every other criterion and provider rule.
 
 ### Requirement 8: Turning capture off stops new rows
 
@@ -529,6 +534,8 @@ Source: PRD §12, "Notification from an app that was not selected". Slice 3.
 #### Acceptance Criteria
 
 1. WHEN an app that is not selected posts a notification, THE Capture service SHALL ignore it: no transaction, no Needs review item, and no stored text.
+2. THE Capture service SHALL NOT read the title or text of a notification unless capture is on and its app is selected.
+3. WHEN the person taps Allow access or Turn on again, THE App SHALL explain Android's warning and what the App reads, and SHALL open the system settings only after Continue.
 
 ### Requirement 39: Notification access revoked
 

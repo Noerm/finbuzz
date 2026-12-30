@@ -333,7 +333,7 @@ The "lines unreadable" part only appears for PDFs, and only when the count is ab
 
 | State | What shows |
 |---|---|
-| Access not granted | Access row: "Off" plus an **Allow access** button that opens `ACTION_NOTIFICATION_LISTENER_SETTINGS`. The Capture switch is disabled, with the helper "Allow notification access first." |
+| Access not granted | Access row: "Off" plus an **Allow access** button. It (and **Turn on again**) first shows "Before you allow access", explaining Android's warning and what the app reads; **Continue** opens `ACTION_NOTIFICATION_LISTENER_SETTINGS`, **Not now** closes it. The Capture switch is disabled, with the helper "Allow notification access first." |
 | Access granted, no apps selected | The switch can be turned on. Helper: "Nothing is watched until you choose at least one app." |
 | On and watching | Switch on. Rows show "2 selected" and the review count. |
 | Switched off by the person | Helper: "Capture is off. Saved transactions are kept." |

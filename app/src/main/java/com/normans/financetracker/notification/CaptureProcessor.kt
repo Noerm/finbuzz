@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.normans.financetracker.core.log.AppLog
 import com.normans.financetracker.core.time.Occurrence
 import com.normans.financetracker.core.time.TimeSource
+import com.normans.financetracker.data.AppSettings
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.ReviewItemEntity
@@ -52,9 +53,19 @@ class CaptureProcessor(
     private val time: TimeSource,
     private val parser: NotificationParser = NotificationParser(),
 ) {
+    /**
+     * Calls [read], which opens the notification's content, only for an app the person selected while
+     * capture is on. Every other app's notification is dropped on its package name alone.
+     */
+    suspend fun deliver(packageName: String, read: () -> IncomingNotification): CaptureResult =
+        if (watches(settings.current(), packageName)) process(read()) else CaptureResult.Ignored
+
+    private fun watches(current: AppSettings?, packageName: String) =
+        current != null && current.captureEnabled && packageName in current.captureAppIds
+
     suspend fun process(n: IncomingNotification): CaptureResult {
         val current = settings.current() ?: return CaptureResult.Ignored
-        if (!current.captureEnabled || n.packageName !in current.captureAppIds) return CaptureResult.Ignored
+        if (!watches(current, n.packageName)) return CaptureResult.Ignored
 
         val parsed = parser.parse(n.packageName, n.title, n.text)
         // Parsed amounts are RM. Under another currency the same digits would mean something else.
@@ -71,8 +82,8 @@ class CaptureProcessor(
             db.withTransaction {
                 try {
                     when {
-                        // Saved while the currency was RM: a second delivery must not ask again.
-                        foreign && db.transactions().byNotificationKey(n.identity) != null -> CaptureResult.Ignored
+                        outcome == ParseOutcome.Ignore -> CaptureResult.Ignored
+                        alreadySaved(n, outcome, foreign) -> CaptureResult.Ignored
                         outcome is ParseOutcome.Clear -> upsert(n, outcome, occurrence, current.currency.code)
                         else -> {
                             queueForReview(n, outcome as ParseOutcome.NeedsReview, occurrence)
@@ -90,8 +101,18 @@ class CaptureProcessor(
         }
     }
 
+    /**
+     * A second delivery of a saved payment must not ask about it again: it was saved while the currency
+     * was RM, or from Needs review. A later "failed" is still held, so the person hears about it.
+     */
+    private suspend fun alreadySaved(n: IncomingNotification, outcome: ParseOutcome, foreign: Boolean): Boolean {
+        val asksAgain = foreign || (outcome is ParseOutcome.NeedsReview && !outcome.failed)
+        return asksAgain && db.transactions().byNotificationKey(n.identity) != null
+    }
+
     /** Holds an outcome for review with no amount to pick, so the person types the converted one. */
-    private fun withoutAmounts(outcome: ParseOutcome): ParseOutcome.NeedsReview = when (outcome) {
+    private fun withoutAmounts(outcome: ParseOutcome): ParseOutcome = when (outcome) {
+        ParseOutcome.Ignore -> outcome
         is ParseOutcome.Clear ->
             ParseOutcome.NeedsReview(ReviewReason.OTHER_CURRENCY, emptyList(), outcome.type, outcome.title)
         is ParseOutcome.NeedsReview ->
@@ -105,6 +126,8 @@ class CaptureProcessor(
         occurrence: Occurrence,
         currencyCode: String,
     ): CaptureResult {
+        // An earlier, unclear delivery of this payment must not stay behind to be saved a second time.
+        db.reviewItems().deleteByKey(n.identity)
         val dao = db.transactions()
         val title = outcome.title ?: n.appLabel
         val existing = dao.byNotificationKey(n.identity)
