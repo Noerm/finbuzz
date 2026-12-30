@@ -9,14 +9,21 @@ import com.normans.financetracker.core.log.AppLog
 import com.normans.financetracker.core.money.AmountInput
 import com.normans.financetracker.core.money.AmountRules
 import com.normans.financetracker.core.money.CurrencyInfo
+import com.normans.financetracker.data.AccountRemovalPreview
 import com.normans.financetracker.data.AccountRepository
 import com.normans.financetracker.data.AccountTransactionRow
 import com.normans.financetracker.data.AccountWithBalance
 import com.normans.financetracker.data.AdjustBalanceResult
 import com.normans.financetracker.data.AdjustPreviewResult
+import com.normans.financetracker.data.ArchiveResult
+import com.normans.financetracker.data.DeleteAccountResult
+import com.normans.financetracker.data.DeleteAndUnassignResult
+import com.normans.financetracker.data.RemovalPreviewResult
+import com.normans.financetracker.data.RestoreResult
 import com.normans.financetracker.domain.AccountFamily
 import com.normans.financetracker.domain.MatcherKind
 import com.normans.financetracker.ui.capture.InstalledApps
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +67,20 @@ data class AdjustDialogState(
     val saving: Boolean = false,
 )
 
+sealed interface RemovalDialog {
+    val preview: AccountRemovalPreview
+
+    data class ArchiveConfirm(override val preview: AccountRemovalPreview) : RemovalDialog
+    data class DeleteEmptyConfirm(override val preview: AccountRemovalPreview) : RemovalDialog
+    data class RetireChoices(override val preview: AccountRemovalPreview) : RemovalDialog
+    data class DeleteAndUnassignConfirm(override val preview: AccountRemovalPreview) : RemovalDialog
+}
+
+data class RemovalUiState(
+    val dialog: RemovalDialog? = null,
+    val working: Boolean = false,
+)
+
 sealed interface AccountDetailEvent {
     data class Adjusted(
         val result: AdjustBalanceResult.Adjusted,
@@ -67,10 +88,15 @@ sealed interface AccountDetailEvent {
     ) : AccountDetailEvent
 
     data class AdjustFailed(val storageFull: Boolean) : AccountDetailEvent
+    data object Archived : AccountDetailEvent
+    data object Restored : AccountDetailEvent
+    data object Deleted : AccountDetailEvent
+    data class DeletedAndUnassigned(val rowsUnassigned: Int, val adjustmentsDeleted: Int) : AccountDetailEvent
+    data class UpdateFailed(val storageFull: Boolean) : AccountDetailEvent
     data object AccountNotFound : AccountDetailEvent
 }
 
-/** Observes one account, its resolved aliases, transactions, and Adjust Balance state (UI.md §P2.4). */
+/** Observes one account, its resolved aliases, transactions, Adjust Balance, and archive/delete state (UI.md §P2.4). */
 class AccountDetailViewModel(
     private val accountId: String,
     private val accounts: AccountRepository,
@@ -82,6 +108,9 @@ class AccountDetailViewModel(
 
     private val _adjustState = MutableStateFlow(AdjustDialogState())
     val adjustState: StateFlow<AdjustDialogState> = _adjustState.asStateFlow()
+
+    private val _removalState = MutableStateFlow(RemovalUiState())
+    val removalState: StateFlow<RemovalUiState> = _removalState.asStateFlow()
 
     private val _events = Channel<AccountDetailEvent>(Channel.BUFFERED)
     val events: Flow<AccountDetailEvent> = _events.receiveAsFlow()
@@ -126,6 +155,7 @@ class AccountDetailViewModel(
     }
 
     fun openAdjustBalance() {
+        if (state.value.account?.account?.archived == true) return
         previewJob?.cancel()
         _adjustState.value = AdjustDialogState(open = true)
     }
@@ -215,6 +245,208 @@ class AccountDetailViewModel(
                 }
             }
         }
+    }
+
+    fun requestArchive() {
+        if (_removalState.value.working) return
+        _removalState.update { it.copy(working = true) }
+        viewModelScope.launch {
+            val result = loadRemovalPreview() ?: return@launch
+            when (result) {
+                RemovalPreviewResult.NotFound -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.AccountNotFound)
+                }
+                is RemovalPreviewResult.Ready -> {
+                    if (result.preview.archived) {
+                        _removalState.value = RemovalUiState()
+                        _events.send(AccountDetailEvent.Archived)
+                    } else {
+                        _removalState.value = RemovalUiState(
+                            dialog = RemovalDialog.ArchiveConfirm(result.preview),
+                            working = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun requestDelete() {
+        if (_removalState.value.working) return
+        _removalState.update { it.copy(working = true) }
+        viewModelScope.launch {
+            val result = loadRemovalPreview() ?: return@launch
+            when (result) {
+                RemovalPreviewResult.NotFound -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.AccountNotFound)
+                }
+                is RemovalPreviewResult.Ready -> {
+                    _removalState.value = RemovalUiState(
+                        dialog = dialogForDelete(result.preview),
+                        working = false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun proceedToDeleteAndUnassign() {
+        val current = _removalState.value
+        if (current.working) return
+        val retire = current.dialog as? RemovalDialog.RetireChoices ?: return
+        _removalState.value = RemovalUiState(
+            dialog = RemovalDialog.DeleteAndUnassignConfirm(retire.preview),
+            working = false,
+        )
+    }
+
+    fun dismissRemovalDialog() {
+        if (_removalState.value.working) return
+        _removalState.value = RemovalUiState()
+    }
+
+    fun confirmArchive() {
+        if (_removalState.value.working) return
+        _removalState.update { it.copy(working = true) }
+        viewModelScope.launch {
+            when (accounts.archive(accountId)) {
+                ArchiveResult.Archived,
+                ArchiveResult.AlreadyArchived,
+                -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.Archived)
+                }
+                ArchiveResult.NotFound -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.AccountNotFound)
+                }
+                ArchiveResult.StorageFull -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = true))
+                }
+                ArchiveResult.Failed -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = false))
+                }
+            }
+        }
+    }
+
+    fun restoreAccount() {
+        if (_removalState.value.working) return
+        _removalState.update { it.copy(working = true) }
+        viewModelScope.launch {
+            when (accounts.restore(accountId)) {
+                RestoreResult.Restored,
+                RestoreResult.AlreadyActive,
+                -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.Restored)
+                }
+                RestoreResult.NotFound -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.AccountNotFound)
+                }
+                RestoreResult.StorageFull -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = true))
+                }
+                RestoreResult.Failed -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = false))
+                }
+            }
+        }
+    }
+
+    fun confirmDeleteEmpty() {
+        if (_removalState.value.working) return
+        _removalState.update { it.copy(working = true) }
+        viewModelScope.launch {
+            when (accounts.deleteEmpty(accountId)) {
+                DeleteAccountResult.Deleted -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.Deleted)
+                }
+                is DeleteAccountResult.HasTransactions -> {
+                    // The account gained rows since the preview; re-run previewRemoval and show updated choices.
+                    val result = loadRemovalPreview() ?: return@launch
+                    when (result) {
+                        RemovalPreviewResult.NotFound -> {
+                            _removalState.value = RemovalUiState()
+                            _events.send(AccountDetailEvent.AccountNotFound)
+                        }
+                        is RemovalPreviewResult.Ready -> {
+                            _removalState.value = RemovalUiState(
+                                dialog = dialogForDelete(result.preview),
+                                working = false,
+                            )
+                        }
+                    }
+                }
+                DeleteAccountResult.NotFound -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.AccountNotFound)
+                }
+                DeleteAccountResult.StorageFull -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = true))
+                }
+                DeleteAccountResult.Failed -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = false))
+                }
+            }
+        }
+    }
+
+    fun confirmDeleteAndUnassign() {
+        if (_removalState.value.working) return
+        _removalState.update { it.copy(working = true) }
+        viewModelScope.launch {
+            when (val result = accounts.deleteAndUnassign(accountId)) {
+                is DeleteAndUnassignResult.Deleted -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(
+                        AccountDetailEvent.DeletedAndUnassigned(
+                            rowsUnassigned = result.rowsUnassigned,
+                            adjustmentsDeleted = result.adjustmentsDeleted,
+                        ),
+                    )
+                }
+                DeleteAndUnassignResult.NotFound -> {
+                    _removalState.value = RemovalUiState()
+                    _events.send(AccountDetailEvent.AccountNotFound)
+                }
+                DeleteAndUnassignResult.StorageFull -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = true))
+                }
+                DeleteAndUnassignResult.Failed -> {
+                    _removalState.update { it.copy(working = false) }
+                    _events.send(AccountDetailEvent.UpdateFailed(storageFull = false))
+                }
+            }
+        }
+    }
+
+    private suspend fun loadRemovalPreview(): RemovalPreviewResult? = try {
+        accounts.previewRemoval(accountId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppLog.warn("account_preview_removal_failed", e)
+        _removalState.update { it.copy(working = false) }
+        _events.send(AccountDetailEvent.UpdateFailed(storageFull = false))
+        null
+    }
+
+    private fun dialogForDelete(preview: AccountRemovalPreview): RemovalDialog = when {
+        !preview.hasTransactions -> RemovalDialog.DeleteEmptyConfirm(preview)
+        preview.archived -> RemovalDialog.DeleteAndUnassignConfirm(preview)
+        else -> RemovalDialog.RetireChoices(preview)
     }
 
     private fun refreshAdjustPreview(currency: CurrencyInfo) {

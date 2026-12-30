@@ -1,6 +1,7 @@
 package com.normans.financetracker.ui.accounts
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -12,10 +13,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -29,7 +36,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -47,7 +57,7 @@ import com.normans.financetracker.domain.AccountFamily
 import com.normans.financetracker.ui.components.LocalFormatting
 import com.normans.financetracker.ui.components.TransactionRow
 
-/** Account detail: family summary card, Adjust Balance, aliases, and transaction list (UI.md §P2.4, Requirements 66–71). */
+/** Account detail: archived banner, overflow menu, family summary card, Adjust Balance, aliases, and transactions (UI.md §P2.4, Requirements 66–73). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountDetailScreen(
@@ -60,6 +70,7 @@ fun AccountDetailScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val adjustState by vm.adjustState.collectAsStateWithLifecycle()
+    val removalState by vm.removalState.collectAsStateWithLifecycle()
     val formatting = LocalFormatting.current
     val resources = LocalResources.current
     val currentFormatting by rememberUpdatedState(formatting)
@@ -78,6 +89,35 @@ fun AccountDetailScreen(
                         if (event.storageFull) R.string.msg_storage_full else R.string.adjust_error_failed,
                     ),
                 )
+                AccountDetailEvent.Archived -> {
+                    currentOnMessage(currentResources.getString(R.string.account_archived))
+                    currentOnBackToAccounts()
+                }
+                AccountDetailEvent.Restored -> {
+                    currentOnMessage(currentResources.getString(R.string.account_restored))
+                }
+                AccountDetailEvent.Deleted -> {
+                    currentOnMessage(currentResources.getString(R.string.account_deleted))
+                    currentOnBackToAccounts()
+                }
+                is AccountDetailEvent.DeletedAndUnassigned -> {
+                    val message = if (event.rowsUnassigned > 0) {
+                        currentResources.getQuantityString(
+                            R.plurals.account_deleted_unassigned,
+                            event.rowsUnassigned,
+                            event.rowsUnassigned,
+                        )
+                    } else {
+                        currentResources.getString(R.string.account_deleted)
+                    }
+                    currentOnMessage(message)
+                    currentOnBackToAccounts()
+                }
+                is AccountDetailEvent.UpdateFailed -> currentOnMessage(
+                    currentResources.getString(
+                        if (event.storageFull) R.string.msg_storage_full else R.string.account_update_failed,
+                    ),
+                )
                 AccountDetailEvent.AccountNotFound -> {
                     currentOnMessage(currentResources.getString(R.string.account_not_found))
                     currentOnBackToAccounts()
@@ -94,10 +134,14 @@ fun AccountDetailScreen(
         onBackToAccounts = onBackToAccounts,
         onRetry = vm::retry,
         onAdjustBalance = vm::openAdjustBalance,
+        onArchive = vm::requestArchive,
+        onRestore = vm::restoreAccount,
+        onDelete = vm::requestDelete,
+        actionsBusy = removalState.working,
     )
 
     val account = state.account
-    if (adjustState.open && account != null) {
+    if (adjustState.open && account != null && !account.account.archived) {
         AdjustBalanceDialog(
             account = account,
             dialog = adjustState,
@@ -110,6 +154,18 @@ fun AccountDetailScreen(
             },
             onConfirm = { vm.confirmAdjustBalance(formatting.currency) },
             onDismiss = vm::dismissAdjustBalance,
+        )
+    }
+
+    removalState.dialog?.let { dialog ->
+        AccountRemovalDialog(
+            dialog = dialog,
+            working = removalState.working,
+            onConfirmArchive = vm::confirmArchive,
+            onConfirmDeleteEmpty = vm::confirmDeleteEmpty,
+            onChooseDeleteAndUnassign = vm::proceedToDeleteAndUnassign,
+            onConfirmDeleteAndUnassign = vm::confirmDeleteAndUnassign,
+            onDismiss = vm::dismissRemovalDialog,
         )
     }
 }
@@ -125,8 +181,14 @@ fun AccountDetailContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onAdjustBalance: () -> Unit = {},
+    onArchive: () -> Unit = {},
+    onRestore: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    actionsBusy: Boolean = false,
 ) {
     val item = state.account
+    var menuOpen by remember { mutableStateOf(false) }
+
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -151,6 +213,53 @@ fun AccountDetailContent(
                         ) {
                             Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.account_edit))
                         }
+                        Box {
+                            IconButton(
+                                onClick = { menuOpen = true },
+                                enabled = !actionsBusy,
+                                modifier = Modifier.testTag("account_detail_menu"),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.MoreVert,
+                                    contentDescription = stringResource(R.string.account_more_actions),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                            ) {
+                                if (item.account.archived) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.account_action_restore)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Unarchive, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            onRestore()
+                                        },
+                                        modifier = Modifier.testTag("account_menu_restore"),
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.account_action_archive)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            onArchive()
+                                        },
+                                        modifier = Modifier.testTag("account_menu_archive"),
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.account_action_delete)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
+                                    },
+                                    modifier = Modifier.testTag("account_menu_delete"),
+                                )
+                            }
+                        }
                     }
                 },
             )
@@ -167,6 +276,17 @@ fun AccountDetailContent(
                     .testTag("account_detail_list"),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
+                if (item.account.archived) {
+                    item(key = "archived_banner") {
+                        ArchivedAccountBanner(
+                            restoring = actionsBusy,
+                            onRestore = onRestore,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .testTag("account_archived_banner"),
+                        )
+                    }
+                }
                 item(key = "summary") {
                     AccountSummaryCard(
                         item = item,
@@ -222,6 +342,40 @@ fun AccountDetailContent(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchivedAccountBanner(
+    restoring: Boolean,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.account_archived_banner),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            FilledTonalButton(
+                onClick = onRestore,
+                enabled = !restoring,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("account_detail_restore"),
+            ) {
+                Text(stringResource(R.string.account_action_restore))
             }
         }
     }
@@ -302,13 +456,15 @@ private fun AccountSummaryCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FilledTonalButton(
-                onClick = onAdjustBalance,
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .testTag("account_detail_adjust"),
-            ) {
-                Text(stringResource(R.string.account_adjust_balance))
+            if (!account.archived) {
+                FilledTonalButton(
+                    onClick = onAdjustBalance,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .testTag("account_detail_adjust"),
+                ) {
+                    Text(stringResource(R.string.account_adjust_balance))
+                }
             }
         }
     }

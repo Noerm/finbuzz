@@ -51,6 +51,7 @@ import com.normans.financetracker.ui.accounts.AccountDetailScreen
 import com.normans.financetracker.ui.accounts.AccountDetailViewModel
 import com.normans.financetracker.ui.accounts.AccountFormScreen
 import com.normans.financetracker.ui.accounts.AccountFormViewModel
+import com.normans.financetracker.ui.accounts.AccountsEvent
 import com.normans.financetracker.ui.accounts.AccountsScreen
 import com.normans.financetracker.ui.accounts.AccountsViewModel
 import com.normans.financetracker.ui.capture.CaptureSection
@@ -178,11 +179,25 @@ fun AppNavHost(container: AppContainer, main: MainViewModel) {
                     factory = viewModelFactory { initializer { AccountsViewModel(container.accounts) } },
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
+                LaunchedEffect(vm) {
+                    vm.events.collect { event ->
+                        when (event) {
+                            AccountsEvent.Restored -> main.post(UserMessage(R.string.account_restored))
+                            AccountsEvent.NotFound -> main.post(UserMessage(R.string.account_not_found))
+                            is AccountsEvent.RestoreFailed -> main.post(
+                                UserMessage(
+                                    if (event.storageFull) R.string.msg_storage_full else R.string.account_update_failed,
+                                ),
+                            )
+                        }
+                    }
+                }
                 AccountsScreen(
                     state = state,
                     onAddAccount = { nav.navigate(AddAccountRoute) },
                     onOpenAccount = { nav.navigate(AccountDetailRoute(it)) },
                     onRetry = vm::retry,
+                    onRestoreAccount = vm::restore,
                 )
             }
             composable<AccountDetailRoute> { entry ->

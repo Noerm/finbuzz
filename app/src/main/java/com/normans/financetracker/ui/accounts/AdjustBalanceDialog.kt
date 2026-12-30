@@ -25,7 +25,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -82,7 +81,7 @@ fun AdjustBalanceDialog(
         else -> null
     }
 
-    LocalDialogFrame.current(DialogParts(
+    AlertDialog(
         onDismissRequest = { if (!dialog.saving) onDismiss() },
         title = { Text(stringResource(R.string.adjust_dialog_title)) },
         text = {
@@ -181,34 +180,7 @@ fun AdjustBalanceDialog(
             ) { Text(stringResource(R.string.form_cancel)) }
         },
         modifier = Modifier.testTag("adjust_balance_dialog"),
-    ))
-}
-
-/** What a dialog is made of, so the window around it can be swapped. */
-class DialogParts(
-    val onDismissRequest: () -> Unit,
-    val title: @Composable () -> Unit,
-    val text: @Composable () -> Unit,
-    val confirmButton: @Composable () -> Unit,
-    val dismissButton: @Composable () -> Unit,
-    val modifier: Modifier,
-)
-
-/**
- * Draws the dialog window. Tests provide a frame with no window, because under Robolectric Compose never
- * goes idle while a text field sits inside a Dialog.
- */
-val LocalDialogFrame = staticCompositionLocalOf<@Composable (DialogParts) -> Unit> {
-    { parts ->
-        AlertDialog(
-            onDismissRequest = parts.onDismissRequest,
-            title = parts.title,
-            text = parts.text,
-            confirmButton = parts.confirmButton,
-            dismissButton = parts.dismissButton,
-            modifier = parts.modifier,
-        )
-    }
+    )
 }
 
 @Composable

@@ -471,4 +471,66 @@
     <string name="adjust_applied_debt_no_entry">Balance adjusted · %1$s · No adjustment entry</string>
     <string name="adjust_applied_available">Balance adjusted · Available %1$s (%2$s)</string>
     <string name="adjust_applied_available_no_entry">Balance adjusted · Available %1$s · No adjustment entry</string>
+
+    <!-- Archive & Delete (UI.md §P2.2, §P2.4, §P2.4.3, Requirement 73) -->
+    <string name="accounts_all_archived_title">All your accounts are archived.</string>
+    <string name="accounts_section_archived">Archived (%1$d)</string>
+    <string name="accounts_archived_collapsed">Collapsed</string>
+    <string name="accounts_archived_expanded">Expanded</string>
+    <string name="account_badge_archived">Archived</string>
+    <string name="account_more_actions">More options</string>
+    <string name="account_action_archive">Archive</string>
+    <string name="account_action_restore">Restore</string>
+    <string name="account_action_delete">Delete</string>
+    <string name="account_archived_banner">This account is archived. It is excluded from net worth, pickers, and matching.</string>
+    <string name="account_archived">Account archived</string>
+    <string name="account_restored">Account restored</string>
+    <string name="account_deleted">Account deleted</string>
+    <plurals name="account_deleted_unassigned">
+        <item quantity="one">Account deleted. %1$d transaction is now Unassigned.</item>
+        <item quantity="other">Account deleted. %1$d transactions are now Unassigned.</item>
+    </plurals>
+    <string name="account_update_failed">Couldn\'t update account. Nothing was changed.</string>
+
+    <string name="account_archive_title">Archive %1$s?</string>
+    <plurals name="account_archive_body_with_tx">
+        <item quantity="one">Keeps your %1$d transaction and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+        <item quantity="other">Keeps your %1$d transactions and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+    </plurals>
+    <string name="account_archive_body_empty">Removes this account from pickers, matching, and net worth. You can restore it anytime.</string>
+    <string name="account_archive_balance_asset">Current balance: %1$s. Archiving removes it from your net worth totals.</string>
+    <string name="account_archive_balance_debt">Current outstanding: %1$s. Archiving removes it from your net worth totals.</string>
+    <string name="account_archive_balance_credit">Currently in credit: %1$s. Archiving removes it from your net worth totals.</string>
+
+    <string name="account_delete_title">Delete %1$s?</string>
+    <string name="account_delete_empty_body">This account and its aliases will be permanently deleted. This can\'t be undone.</string>
+    <string name="account_delete_balance_asset">Its balance of %1$s will be removed from your net worth totals.</string>
+    <string name="account_delete_balance_debt">Its outstanding amount of %1$s will be removed from your net worth totals.</string>
+    <string name="account_delete_balance_credit">Its credit of %1$s will be removed from your net worth totals.</string>
+
+    <string name="account_retire_title">Retire %1$s?</string>
+    <string name="account_retire_balance_asset">Current balance: %1$s. Archiving or deleting removes it from your net worth totals.</string>
+    <string name="account_retire_balance_debt">Current outstanding: %1$s. Archiving or deleting removes it from your net worth totals.</string>
+    <string name="account_retire_balance_credit">Currently in credit: %1$s. Archiving or deleting removes it from your net worth totals.</string>
+    <plurals name="account_retire_body">
+        <item quantity="one">Archive (recommended) keeps your %1$d transaction and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+        <item quantity="other">Archive (recommended) keeps your %1$d transactions and removes this account from pickers, matching, and net worth. You can restore it anytime.</item>
+    </plurals>
+    <string name="account_retire_delete_unassign">Delete and unassign transactions</string>
+
+    <string name="account_delete_unassign_balance_asset">Current balance: %1$s. Deleting removes it from your net worth totals.</string>
+    <string name="account_delete_unassign_balance_debt">Current outstanding: %1$s. Deleting removes it from your net worth totals.</string>
+    <string name="account_delete_unassign_balance_credit">Currently in credit: %1$s. Deleting removes it from your net worth totals.</string>
+    <plurals name="account_unassign_count">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <plurals name="account_adjustment_count">
+        <item quantity="one">%1$d Balance Adjustment entry</item>
+        <item quantity="other">%1$d Balance Adjustment entries</item>
+    </plurals>
+    <string name="account_delete_unassign_body_both">%1$s will become Unassigned. %2$s and this account\'s aliases will be deleted. This can\'t be undone.</string>
+    <string name="account_delete_unassign_body_ordinary_only">%1$s will become Unassigned. This account\'s aliases will be deleted. This can\'t be undone.</string>
+    <string name="account_delete_unassign_body_adjustments_only">%1$s and this account\'s aliases will be deleted. This can\'t be undone.</string>
+    <string name="account_delete_unassign_confirm">Delete &amp; unassign</string>
 </resources>

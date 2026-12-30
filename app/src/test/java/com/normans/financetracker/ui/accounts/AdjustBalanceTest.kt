@@ -1,12 +1,6 @@
 package com.normans.financetracker.ui.accounts
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -58,7 +52,8 @@ import java.time.YearMonth
 import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+// No width or height qualifier: with one, Compose never goes idle once a dialog holds a text field.
+@Config(qualifiers = "xxhdpi")
 class AdjustBalanceTest {
     @get:Rule val compose = createComposeRule()
     private val t = TestDb()
@@ -77,10 +72,7 @@ class AdjustBalanceTest {
         val vm = AccountDetailViewModel(id, accounts, emptyApps)
         compose.setContent {
             val formatting = Formatting(Locale.forLanguageTag("en-MY"), CurrencyCatalog.get("MYR"), false) { KL }
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
-                LocalDialogFrame provides windowlessFrame,
-            ) {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
                 if (theme == ThemeSetting.LIGHT) {
                     TestTheme {
                         AccountDetailScreen(
@@ -105,20 +97,6 @@ class AdjustBalanceTest {
                             )
                         }
                     }
-                }
-            }
-        }
-    }
-
-    /** The dialog's parts without its window: see [LocalDialogFrame]. */
-    private val windowlessFrame: @Composable (DialogParts) -> Unit = { parts ->
-        Surface(parts.modifier) {
-            Column {
-                parts.title()
-                Box(Modifier.weight(1f, fill = false)) { parts.text() }
-                Row {
-                    parts.dismissButton()
-                    parts.confirmButton()
                 }
             }
         }
@@ -390,7 +368,7 @@ class AdjustBalanceTest {
         compose.onNodeWithText("Paid off 60%").assertIsDisplayed()
     }
 
-    @Test fun archivedAccountMayBeAdjusted() {
+    @Test fun archivedAccountHidesAdjustBalance() {
         val id = runBlocking {
             val accId = (
                 accounts.add(
@@ -405,16 +383,8 @@ class AdjustBalanceTest {
         show(id)
         waitForText("RM${NBSP}200.00")
 
-        compose.onNodeWithTag("account_detail_adjust").performClick()
-        waitForTag("adjust_balance_dialog")
-        compose.onNodeWithTag("adjust_amount").performTextInput("350")
-        waitForTag("adjust_preview_card")
-        compose.onNodeWithTag("adjust_confirm").performClick()
-        compose.waitForIdle()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasTestTag("adjust_balance_dialog")).fetchSemanticsNodes().isEmpty()
-        }
-        waitForText("RM${NBSP}350.00")
+        compose.onNodeWithTag("account_archived_banner").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasTestTag("account_detail_adjust")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun emptyAndTooLargeInputsShowValidationErrorsAndWriteNothing() {
