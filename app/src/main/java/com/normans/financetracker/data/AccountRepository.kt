@@ -25,6 +25,7 @@ import com.normans.financetracker.data.db.AppDatabase
 import com.normans.financetracker.data.db.TransactionEntity
 import com.normans.financetracker.data.db.TransactionListRow
 import com.normans.financetracker.data.db.terms
+import com.normans.financetracker.domain.AccountFamily
 import com.normans.financetracker.domain.AccountType
 import com.normans.financetracker.domain.TxSource
 import kotlinx.coroutines.flow.Flow
@@ -124,7 +125,73 @@ sealed interface AdjustBalanceResult {
     data object Failed : AdjustBalanceResult
 }
 
-/** Accounts: the rules of Requirements 66 to 72. Archive and delete come later. */
+/**
+ * Everything the archive and delete dialogs need, read in one database transaction (Requirement 73).
+ *
+ * - [hasTransactions] decides the choices. False: offer Delete only. True: offer Archive (the default)
+ *   and "Delete and unassign transactions". An archived account offers Restore as well.
+ * - [amountMinor] is the current balance for an asset account and the outstanding amount for a debt
+ *   account ([family] says which). [hasNonZeroAmount] is true when the dialog must show it and say it
+ *   leaves the net worth totals (73.4).
+ * - [transactionCount] is every row that names the account as source or destination, Balance Adjustment
+ *   entries included. [unassignCount] is the ordinary rows "Delete and unassign" would clear.
+ *   [adjustmentCount] is the Balance Adjustment entries it would delete. They add up to [transactionCount].
+ */
+data class AccountRemovalPreview(
+    val accountId: String,
+    val name: String,
+    val type: AccountType,
+    val family: AccountFamily,
+    val archived: Boolean,
+    val hasTransactions: Boolean,
+    val transactionCount: Int,
+    val unassignCount: Int,
+    val adjustmentCount: Int,
+    val amountMinor: Long,
+    val hasNonZeroAmount: Boolean,
+)
+
+sealed interface RemovalPreviewResult {
+    data class Ready(val preview: AccountRemovalPreview) : RemovalPreviewResult
+    data object NotFound : RemovalPreviewResult
+}
+
+sealed interface ArchiveResult {
+    data object Archived : ArchiveResult
+    data object AlreadyArchived : ArchiveResult
+    data object NotFound : ArchiveResult
+    data object StorageFull : ArchiveResult
+    data object Failed : ArchiveResult
+}
+
+sealed interface RestoreResult {
+    data object Restored : RestoreResult
+    data object AlreadyActive : RestoreResult
+    data object NotFound : RestoreResult
+    data object StorageFull : RestoreResult
+    data object Failed : RestoreResult
+}
+
+sealed interface DeleteAccountResult {
+    /** The account and its aliases are gone. It had no rows. */
+    data object Deleted : DeleteAccountResult
+
+    /** The account gained rows since the preview. Nothing was deleted. [count] is how many name it now. */
+    data class HasTransactions(val count: Int) : DeleteAccountResult
+    data object NotFound : DeleteAccountResult
+    data object StorageFull : DeleteAccountResult
+    data object Failed : DeleteAccountResult
+}
+
+sealed interface DeleteAndUnassignResult {
+    /** [rowsUnassigned] ordinary rows were cleared, [adjustmentsDeleted] Balance Adjustment entries were deleted. */
+    data class Deleted(val rowsUnassigned: Int, val adjustmentsDeleted: Int) : DeleteAndUnassignResult
+    data object NotFound : DeleteAndUnassignResult
+    data object StorageFull : DeleteAndUnassignResult
+    data object Failed : DeleteAndUnassignResult
+}
+
+/** Accounts: the rules of Requirements 66 to 73. */
 class AccountRepository(private val db: AppDatabase, private val time: TimeSource) {
     private val dao = db.accounts()
     private val txDao = db.transactions()
@@ -412,6 +479,147 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
             WriteResult.Success -> outcome
             WriteResult.StorageFull -> AdjustBalanceResult.StorageFull
             WriteResult.Failed -> AdjustBalanceResult.Failed
+        }
+    }
+
+    /**
+     * What the archive and delete dialogs need, without writing (Requirement 73). Works for an archived
+     * account too. All figures come from one database transaction, so they agree with each other.
+     */
+    suspend fun previewRemoval(accountId: String): RemovalPreviewResult = db.withTransaction {
+        val account = dao.byId(accountId) ?: return@withTransaction RemovalPreviewResult.NotFound
+        val balance = AccountBalances.compute(account.terms(), dao.flowOf(accountId)?.toFlow(), time.today())
+        val amount = balance.balanceMinor ?: balance.outstandingMinor ?: 0L
+        val ordinary = dao.ordinaryRowCount(accountId)
+        val adjustments = dao.adjustmentCount(accountId)
+        RemovalPreviewResult.Ready(
+            AccountRemovalPreview(
+                accountId = account.id,
+                name = account.name,
+                type = account.type,
+                family = account.type.family,
+                archived = account.archived,
+                hasTransactions = ordinary + adjustments > 0,
+                transactionCount = ordinary + adjustments,
+                unassignCount = ordinary,
+                adjustmentCount = adjustments,
+                amountMinor = amount,
+                hasNonZeroAmount = amount != 0L,
+            ),
+        )
+    }
+
+    /**
+     * Archives the account (Requirement 73.3). Its rows stay. It leaves [pickerAccounts] and
+     * [observeAccounts] (unless asked for), and later matching and net worth. Archiving twice is
+     * [ArchiveResult.AlreadyArchived], not an error.
+     */
+    suspend fun archive(accountId: String): ArchiveResult = setArchived(accountId, true).let {
+        when (it) {
+            StatusChange.Changed -> ArchiveResult.Archived
+            StatusChange.Same -> ArchiveResult.AlreadyArchived
+            StatusChange.Missing -> ArchiveResult.NotFound
+            StatusChange.Full -> ArchiveResult.StorageFull
+            StatusChange.Broke -> ArchiveResult.Failed
+        }
+    }
+
+    /** Restores an archived account (Requirement 73.3). Its balance is computed as before. */
+    suspend fun restore(accountId: String): RestoreResult = setArchived(accountId, false).let {
+        when (it) {
+            StatusChange.Changed -> RestoreResult.Restored
+            StatusChange.Same -> RestoreResult.AlreadyActive
+            StatusChange.Missing -> RestoreResult.NotFound
+            StatusChange.Full -> RestoreResult.StorageFull
+            StatusChange.Broke -> RestoreResult.Failed
+        }
+    }
+
+    /**
+     * Deletes an account that has no rows, with its aliases, in one database transaction (Requirement
+     * 73.1). The check is made again inside the transaction: an account that gained a row since the
+     * preview (a Balance Adjustment entry counts) is refused with [DeleteAccountResult.HasTransactions]
+     * and nothing is deleted. The confirmation itself is the screen's job.
+     */
+    suspend fun deleteEmpty(accountId: String): DeleteAccountResult {
+        var outcome: DeleteAccountResult = DeleteAccountResult.Failed
+        val written = writeAtomically("account_delete") {
+            if (dao.byId(accountId) == null) {
+                outcome = DeleteAccountResult.NotFound
+                return@writeAtomically
+            }
+            val rows = dao.ordinaryRowCount(accountId) + dao.adjustmentCount(accountId)
+            if (rows > 0) {
+                outcome = DeleteAccountResult.HasTransactions(rows)
+                return@writeAtomically
+            }
+            dao.deleteMatchers(accountId)
+            if (dao.delete(accountId) != 1) throw SQLiteException("row missing")
+            outcome = DeleteAccountResult.Deleted
+        }
+        return when (written) {
+            WriteResult.Success -> outcome
+            WriteResult.StorageFull -> DeleteAccountResult.StorageFull
+            WriteResult.Failed -> DeleteAccountResult.Failed
+        }
+    }
+
+    /**
+     * "Delete and unassign transactions" (Requirement 73.5), in one database transaction:
+     *
+     * 1. The account's Balance Adjustment entries are deleted.
+     * 2. The account is cleared from both sides of every row (`account_id` and `transfer_account_id`),
+     *    and that side's history-only mark is reset. Nothing else on a row changes except `updated_at`:
+     *    type, amount, date, category and title stay, so monthly Income, Expenses and the cashflow
+     *    balance do not move (Balance Adjustment entries were never in them).
+     * 3. The account's aliases and the account are deleted.
+     *
+     * Recurring bills do not exist until slice 10. Task 10.x adds the pause here, in the same
+     * transaction (Requirement 73.5).
+     */
+    suspend fun deleteAndUnassign(accountId: String): DeleteAndUnassignResult {
+        var outcome: DeleteAndUnassignResult = DeleteAndUnassignResult.Failed
+        val written = writeAtomically("account_delete_unassign") {
+            if (dao.byId(accountId) == null) {
+                outcome = DeleteAndUnassignResult.NotFound
+                return@writeAtomically
+            }
+            val now = time.now()
+            val ordinary = dao.ordinaryRowCount(accountId)
+            val adjustments = dao.deleteAdjustments(accountId)
+            dao.clearSource(accountId, now)
+            dao.clearDestination(accountId, now)
+            // TODO(slice 10, task 10.x): pause the account's recurring bills here, before the delete.
+            dao.deleteMatchers(accountId)
+            if (dao.delete(accountId) != 1) throw SQLiteException("row missing")
+            outcome = DeleteAndUnassignResult.Deleted(ordinary, adjustments)
+        }
+        return when (written) {
+            WriteResult.Success -> outcome
+            WriteResult.StorageFull -> DeleteAndUnassignResult.StorageFull
+            WriteResult.Failed -> DeleteAndUnassignResult.Failed
+        }
+    }
+
+    private enum class StatusChange { Changed, Same, Missing, Full, Broke }
+
+    private suspend fun setArchived(accountId: String, archived: Boolean): StatusChange {
+        var outcome = StatusChange.Broke
+        val written = writeAtomically(if (archived) "account_archive" else "account_restore") {
+            val account = dao.byId(accountId)
+            outcome = when {
+                account == null -> StatusChange.Missing
+                account.archived == archived -> StatusChange.Same
+                else -> {
+                    if (dao.setArchived(accountId, archived, time.now()) != 1) throw SQLiteException("row missing")
+                    StatusChange.Changed
+                }
+            }
+        }
+        return when (written) {
+            WriteResult.Success -> outcome
+            WriteResult.StorageFull -> StatusChange.Full
+            WriteResult.Failed -> StatusChange.Broke
         }
     }
 

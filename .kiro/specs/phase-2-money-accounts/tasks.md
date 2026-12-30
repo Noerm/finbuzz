@@ -11,7 +11,7 @@ Within a slice, Kiro's tasks come first, and are merged into `main` before agy w
   - [x] 7.3 **[Kiro]** Balance math in `account/`, pure Kotlin, with the aggregate query. _Requirements: 70_
   - [x] 7.4a **[Kiro]** `AccountRepository`, including revolving and loan fields, and `accountId` on `TransactionDraft` with a null default. _Requirements: 66–69, 72_
   - [x] 7.5a **[Kiro]** Adjust Balance, atomic; adjustments left out of totals and the cashflow balance. _Requirements: 71_
-  - [ ] 7.7a **[Kiro]** Archive, restore, delete, and delete-and-unassign. _Requirements: 73_
+  - [x] 7.7a **[Kiro]** Archive, restore, delete, and delete-and-unassign. _Requirements: 73_
   - [ ] 7.4b **[agy]** Accounts tab, list, detail, and add and edit form with the statement date picker. _Requirements: 66–69_
   - [ ] 7.5b **[agy]** Adjust Balance dialog and the read-only adjustment entry. _Requirements: 71_
   - [ ] 7.6 **[agy]** Account field on the form, Save… from Needs review, and detail. _Requirements: 72_

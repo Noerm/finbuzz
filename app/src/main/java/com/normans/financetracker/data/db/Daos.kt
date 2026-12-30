@@ -254,6 +254,40 @@ interface AccountDao {
     @Query("SELECT COUNT(*) FROM account_matchers")
     suspend fun matcherCount(): Int
 
+    @Query("DELETE FROM accounts WHERE id = :id")
+    suspend fun delete(id: String): Int
+
+    @Query("UPDATE accounts SET archived = :archived, updated_at = :now WHERE id = :id")
+    suspend fun setArchived(id: String, archived: Boolean, now: Instant): Int
+
+    /** Ordinary rows (not Balance Adjustment entries) that name the account as source or destination. */
+    @Query(
+        "SELECT COUNT(*) FROM transactions WHERE is_adjustment = 0 " +
+            "AND (account_id = :accountId OR transfer_account_id = :accountId)",
+    )
+    suspend fun ordinaryRowCount(accountId: String): Int
+
+    /** The account's Balance Adjustment entries. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_adjustment = 1 AND account_id = :accountId")
+    suspend fun adjustmentCount(accountId: String): Int
+
+    @Query("DELETE FROM transactions WHERE is_adjustment = 1 AND account_id = :accountId")
+    suspend fun deleteAdjustments(accountId: String): Int
+
+    /** Clears the `account_id` side and its history-only mark. Dates, amounts and types are not touched. */
+    @Query(
+        "UPDATE transactions SET account_id = NULL, history_only = 0, updated_at = :now " +
+            "WHERE account_id = :accountId",
+    )
+    suspend fun clearSource(accountId: String, now: Instant): Int
+
+    /** Clears the `transfer_account_id` side and its history-only mark. */
+    @Query(
+        "UPDATE transactions SET transfer_account_id = NULL, transfer_history_only = 0, updated_at = :now " +
+            "WHERE transfer_account_id = :accountId",
+    )
+    suspend fun clearDestination(accountId: String, now: Instant): Int
+
     /**
      * Money in and out of every account since its anchor, archived ones included (callers filter).
      * Same rule as `BalanceMath.flow`: history-only sides are skipped, Balance Adjustment entries are
