@@ -37,6 +37,8 @@ data class LedgerLine(
     val isImport: Boolean = false,
     val occurredAt: Instant,
     val localDate: LocalDate,
+    /** A Balance Adjustment entry: it records a change of anchor and never moves a balance (Requirement 71). */
+    val isAdjustment: Boolean = false,
 )
 
 object BalanceMath {
@@ -53,7 +55,10 @@ object BalanceMath {
         asOfDate: LocalDate,
     ): Boolean = if (isImport) !localDate.isBefore(asOfDate) else occurredAt.isAfter(balanceAsOf)
 
-    /** In and out for [accountId] over [lines], skipping history-only sides and rows not after the anchor. */
+    /**
+     * In and out for [accountId] over [lines], skipping history-only sides, rows not after the anchor,
+     * and Balance Adjustment entries.
+     */
     fun flow(
         accountId: String,
         balanceAsOf: Instant,
@@ -63,6 +68,7 @@ object BalanceMath {
         var inMinor = 0L
         var outMinor = 0L
         for (l in lines) {
+            if (l.isAdjustment) continue
             if (!isAfterAnchor(l.isImport, l.occurredAt, l.localDate, balanceAsOf, asOfDate)) continue
             val fromThis = l.accountId == accountId && !l.historyOnly
             val toThis = l.transferAccountId == accountId && !l.transferHistoryOnly

@@ -9,6 +9,10 @@ import com.normans.financetracker.account.AccountBalances
 import com.normans.financetracker.account.AccountFieldError
 import com.normans.financetracker.account.AccountForm
 import com.normans.financetracker.account.AccountRules
+import com.normans.financetracker.account.AdjustError
+import com.normans.financetracker.account.AdjustPlanResult
+import com.normans.financetracker.account.AdjustmentPlan
+import com.normans.financetracker.account.BalanceAdjustment
 import com.normans.financetracker.account.BalanceMath
 import com.normans.financetracker.account.BankProviders
 import com.normans.financetracker.account.OpeningBalance
@@ -86,7 +90,41 @@ sealed interface AssignResult {
     data object Failed : AssignResult
 }
 
-/** Accounts: the rules of Requirements 66 to 70 and 72. Adjust Balance, archive and delete come later. */
+/**
+ * What Adjust Balance will do, shown before the person confirms (Requirement 71). [plan] has the
+ * computed value, the entered value, the difference, and the entry that would be written.
+ */
+sealed interface AdjustPreviewResult {
+    /**
+     * [rowsBecomingHistoryOnly] is how many existing rows on this account's side would stop counting
+     * (a row in the current minute or dated later, a statement row dated on or after today), so the
+     * screen can say so.
+     */
+    data class Ready(val plan: AdjustmentPlan, val rowsBecomingHistoryOnly: Int) : AdjustPreviewResult
+    data class Invalid(val error: AdjustError) : AdjustPreviewResult
+    data object AccountNotFound : AdjustPreviewResult
+}
+
+sealed interface AdjustBalanceResult {
+    /**
+     * The account now shows [AdjustmentPlan.enteredMinor]. [plan] is what was applied, worked out inside the
+     * database transaction (it can differ from the preview if a row arrived in between).
+     * [adjustmentId] is the new entry, or null when the difference was zero.
+     */
+    data class Adjusted(
+        val plan: AdjustmentPlan,
+        val adjustmentId: String?,
+        val rowsMadeHistoryOnly: Int,
+    ) : AdjustBalanceResult
+
+    /** Nothing was written. */
+    data class Invalid(val error: AdjustError) : AdjustBalanceResult
+    data object AccountNotFound : AdjustBalanceResult
+    data object StorageFull : AdjustBalanceResult
+    data object Failed : AdjustBalanceResult
+}
+
+/** Accounts: the rules of Requirements 66 to 72. Archive and delete come later. */
 class AccountRepository(private val db: AppDatabase, private val time: TimeSource) {
     private val dao = db.accounts()
     private val txDao = db.transactions()
@@ -278,6 +316,105 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
         return BalanceMath.isAfterAnchor(source == TxSource.IMPORT, occurrence.instant, occurrence.localDate, a.balanceAsOf, a.asOfDate)
     }
 
+    /**
+     * What Adjust Balance would do for [entry] right now, without writing (Requirement 71.1). [entry] is
+     * the balance for an asset account, the outstanding amount for a loan, and for a credit card or BNPL
+     * either the outstanding amount or, with `isAvailableCredit`, the available credit.
+     */
+    suspend fun previewAdjustment(accountId: String, entry: OpeningBalance): AdjustPreviewResult {
+        val account = dao.byId(accountId) ?: return AdjustPreviewResult.AccountNotFound
+        val planned = BalanceAdjustment.plan(account.terms(), dao.flowOf(accountId)?.toFlow(), entry, time.today())
+        val plan = when (planned) {
+            is AdjustPlanResult.Rejected -> return AdjustPreviewResult.Invalid(planned.error)
+            is AdjustPlanResult.Ready -> planned.plan
+        }
+        val rows = dao.countCountingAgainst(accountId, AccountRules.anchorInstant(time.now()), time.today())
+        return AdjustPreviewResult.Ready(plan, rows)
+    }
+
+    /**
+     * Adjust Balance (Requirement 71), in one database transaction:
+     *
+     * 1. The anchor becomes the entered value, `balance_as_of` becomes [AccountRules.anchorInstant] of
+     *    now, and `as_of_date` becomes today.
+     * 2. When the entered value differs from the computed one, one "Balance Adjustment" entry is
+     *    written: the difference, no category, `is_adjustment` true, dated at the new `balance_as_of`.
+     *    Income when an asset balance goes up or a debt goes down, expense otherwise. Nothing is written
+     *    when they are equal.
+     * 3. Every other row on this account's side that would still count against the new anchor becomes
+     *    history only on that side: a row dated in the current minute or later, and a statement row dated
+     *    on or after today. The other account's side of a transfer is not touched.
+     *
+     * So the account shows the entered value right after. The computed value is read inside the
+     * transaction. Archived accounts may be adjusted.
+     */
+    suspend fun adjustBalance(accountId: String, entry: OpeningBalance): AdjustBalanceResult {
+        var outcome: AdjustBalanceResult = AdjustBalanceResult.Failed
+        val written = writeAtomically("account_adjust") {
+            val account = dao.byId(accountId)
+            if (account == null) {
+                outcome = AdjustBalanceResult.AccountNotFound
+                return@writeAtomically
+            }
+            val today = time.today()
+            val planned = BalanceAdjustment.plan(account.terms(), dao.flowOf(accountId)?.toFlow(), entry, today)
+            val plan = when (planned) {
+                is AdjustPlanResult.Rejected -> {
+                    outcome = AdjustBalanceResult.Invalid(planned.error)
+                    return@writeAtomically
+                }
+                is AdjustPlanResult.Ready -> planned.plan
+            }
+            val now = time.now()
+            val anchorAt = AccountRules.anchorInstant(now)
+            val at = anchorAt.atZone(time.zone())
+            val rows = dao.countCountingAgainst(accountId, anchorAt, today)
+
+            if (dao.update(
+                    account.copy(anchorMinor = plan.enteredMinor, balanceAsOf = anchorAt, asOfDate = today, updatedAt = now),
+                ) != 1
+            ) {
+                throw SQLiteException("row missing")
+            }
+            var adjustmentId: String? = null
+            if (plan.adjustmentType != null) {
+                val currency = db.settings().current()?.currencyCode ?: throw SQLiteException("settings missing")
+                adjustmentId = UUID.randomUUID().toString()
+                txDao.insert(
+                    TransactionEntity(
+                        id = adjustmentId,
+                        type = plan.adjustmentType,
+                        amountMinor = plan.adjustmentAmountMinor,
+                        currencyCode = currency,
+                        title = ADJUSTMENT_TITLE,
+                        categoryId = null,
+                        note = null,
+                        occurredAt = anchorAt,
+                        utcOffsetMinutes = at.offset.totalSeconds / 60,
+                        localDate = at.toLocalDate(),
+                        source = TxSource.MANUAL,
+                        importBatchId = null,
+                        sourceHash = null,
+                        sourceApp = null,
+                        notificationKey = null,
+                        createdAt = now,
+                        updatedAt = now,
+                        accountId = accountId,
+                        isAdjustment = true,
+                    ),
+                )
+            }
+            dao.markHistoryOnly(accountId, anchorAt, today, now)
+            dao.markTransferHistoryOnly(accountId, anchorAt, today, now)
+            outcome = AdjustBalanceResult.Adjusted(plan, adjustmentId, rows)
+        }
+        return when (written) {
+            WriteResult.Success -> outcome
+            WriteResult.StorageFull -> AdjustBalanceResult.StorageFull
+            WriteResult.Failed -> AdjustBalanceResult.Failed
+        }
+    }
+
     private fun withBalance(account: AccountEntity, flow: com.normans.financetracker.account.AccountFlow?, today: java.time.LocalDate) =
         AccountWithBalance(
             account = account,
@@ -311,6 +448,11 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
         WriteResult.StorageFull -> AccountSaveResult.StorageFull
         WriteResult.Failed -> AccountSaveResult.Failed
     }
+
+    companion object {
+        /** Title of a Balance Adjustment entry (Requirement 71.3). */
+        const val ADJUSTMENT_TITLE = "Balance Adjustment"
+    }
 }
 
 /** Whether a row may take [accountId]: the account exists and is active, or the row already uses it. */
@@ -319,8 +461,12 @@ internal suspend fun AccountDao.canTake(accountId: String, current: String?): Bo
     return !a.archived || accountId == current
 }
 
-/** Whether a row on this account's side moves its balance: after the anchor and not history only. */
+/**
+ * Whether a row on this account's side moves its balance: after the anchor, not history only, and not
+ * a Balance Adjustment entry.
+ */
 internal fun countsInBalance(account: AccountEntity, tx: TransactionEntity): Boolean {
+    if (tx.isAdjustment) return false
     val after = BalanceMath.isAfterAnchor(
         tx.source == TxSource.IMPORT, tx.occurredAt, tx.localDate, account.balanceAsOf, account.asOfDate,
     )

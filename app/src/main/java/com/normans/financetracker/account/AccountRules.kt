@@ -42,7 +42,8 @@ data class AccountForm(
  * The balance the person states when adding an account (Requirement 66.3, 68.1, 69.1). [minor] is the
  * balance for an asset account (zero or negative allowed) and the outstanding amount for a debt account.
  * When [isAvailableCredit] is true, [minor] is the available credit instead, and the type must be a
- * credit card or BNPL; the outstanding amount is then limit minus [minor].
+ * credit card or BNPL; the outstanding amount is then limit minus [minor]. Adjust Balance takes the same
+ * value (Requirement 71.1).
  */
 data class OpeningBalance(val minor: Long, val isAvailableCredit: Boolean = false)
 

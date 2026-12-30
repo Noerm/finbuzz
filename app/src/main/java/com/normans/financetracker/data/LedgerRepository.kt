@@ -110,9 +110,11 @@ class LedgerRepository(private val db: AppDatabase, private val time: TimeSource
      * [includeAccount] true, `draft.accountId` is written, and null clears it. A changed account must be
      * active, must not be the row's destination, and starts with the history-only mark off; any of those
      * refusals writes nothing and returns [WriteResult.Failed]. Keeping an archived account unchanged is allowed.
+     * A Balance Adjustment entry is read-only: it is refused the same way (Requirement 71.5).
      */
     suspend fun update(id: String, draft: TransactionDraft, includeAccount: Boolean = false): WriteResult {
         val existing = dao.byId(id) ?: return WriteResult.Failed
+        if (existing.isAdjustment) return WriteResult.Failed
         val newAccount = if (includeAccount) draft.accountId else existing.accountId
         val accountChanged = newAccount != existing.accountId
         if (accountChanged && newAccount != null) {
