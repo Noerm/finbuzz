@@ -9,7 +9,7 @@ Within a slice, Kiro's tasks come first, and are merged into `main` before agy w
   - [x] 7.1 **[Kiro]** Add a "Phase 2" section to `PRD.md` §14 with the behaviour and acceptance lines, leaving Phase 1 text alone. _Convention, `docs/README.md`_
   - [x] 7.2 **[Kiro]** Schema 4: `accounts`, `account_matchers`, the five account columns, `3 → 4` migration test. _Requirements: 96.1, 96.2_
   - [x] 7.3 **[Kiro]** Balance math in `account/`, pure Kotlin, with the aggregate query. _Requirements: 70_
-  - [ ] 7.4a **[Kiro]** `AccountRepository`, including revolving and loan fields, and `accountId` on `TransactionDraft` with a null default. _Requirements: 66–69, 72_
+  - [x] 7.4a **[Kiro]** `AccountRepository`, including revolving and loan fields, and `accountId` on `TransactionDraft` with a null default. _Requirements: 66–69, 72_
   - [ ] 7.5a **[Kiro]** Adjust Balance, atomic; adjustments left out of totals and the cashflow balance. _Requirements: 71_
   - [ ] 7.7a **[Kiro]** Archive, restore, delete, and delete-and-unassign. _Requirements: 73_
   - [ ] 7.4b **[agy]** Accounts tab, list, detail, and add and edit form with the statement date picker. _Requirements: 66–69_

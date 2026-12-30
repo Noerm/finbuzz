@@ -48,6 +48,15 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: String): TransactionEntity?
 
+    /** Every row that names the account as source or destination, newest first (account detail). */
+    @Query(
+        "SELECT t.*, c.name AS category_name, c.seed_key AS category_key " +
+            "FROM transactions t LEFT JOIN categories c ON c.id = t.category_id " +
+            "WHERE t.account_id = :accountId OR t.transfer_account_id = :accountId " +
+            "ORDER BY t.occurred_at DESC, t.created_at DESC",
+    )
+    fun rowsOfAccount(accountId: String): Flow<List<TransactionListRow>>
+
     @Query("SELECT EXISTS(SELECT 1 FROM transactions)")
     fun hasAny(): Flow<Boolean>
 
@@ -203,6 +212,26 @@ interface AccountDao {
 
     @Query("SELECT * FROM account_matchers WHERE account_id = :accountId ORDER BY kind, value")
     suspend fun matchersOf(accountId: String): List<AccountMatcherEntity>
+
+    @Query("SELECT * FROM accounts ORDER BY created_at, id")
+    fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    fun observe(id: String): Flow<AccountEntity?>
+
+    @Update
+    suspend fun update(account: AccountEntity): Int
+
+    @Query("DELETE FROM account_matchers WHERE account_id = :accountId")
+    suspend fun deleteMatchers(accountId: String): Int
+
+    /** Rows that name the account as source or destination, adjustments included. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE account_id = :accountId OR transfer_account_id = :accountId")
+    suspend fun transactionCount(accountId: String): Int
+
+    /** Providers already used by an account, for the suggestion list. */
+    @Query("SELECT DISTINCT provider FROM accounts ORDER BY provider")
+    suspend fun providers(): List<String>
 
     @Query("SELECT COUNT(*) FROM account_matchers")
     suspend fun matcherCount(): Int

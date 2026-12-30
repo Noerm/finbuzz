@@ -1,0 +1,330 @@
+package com.normans.financetracker.data
+
+import android.database.sqlite.SQLiteException
+import android.database.sqlite.SQLiteFullException
+import androidx.room.withTransaction
+import com.normans.financetracker.account.AccountAlias
+import com.normans.financetracker.account.AccountBalance
+import com.normans.financetracker.account.AccountBalances
+import com.normans.financetracker.account.AccountFieldError
+import com.normans.financetracker.account.AccountForm
+import com.normans.financetracker.account.AccountRules
+import com.normans.financetracker.account.BalanceMath
+import com.normans.financetracker.account.BankProviders
+import com.normans.financetracker.account.OpeningBalance
+import com.normans.financetracker.core.time.Occurrence
+import com.normans.financetracker.core.time.TimeSource
+import com.normans.financetracker.data.db.AccountDao
+import com.normans.financetracker.data.db.AccountEntity
+import com.normans.financetracker.data.db.AccountMatcherEntity
+import com.normans.financetracker.data.db.AppDatabase
+import com.normans.financetracker.data.db.TransactionEntity
+import com.normans.financetracker.data.db.TransactionListRow
+import com.normans.financetracker.data.db.terms
+import com.normans.financetracker.domain.AccountType
+import com.normans.financetracker.domain.TxSource
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+/** An account and everything its card shows, computed (Requirements 66 to 70). agy does no arithmetic. */
+data class AccountWithBalance(
+    val account: AccountEntity,
+    val balance: AccountBalance,
+    /** `**** 1234`, or null when no digits are kept (Requirement 67.3). */
+    val maskedNumber: String?,
+)
+
+/** An account in a picker (Requirement 72.1). Active accounts only. */
+data class AccountOption(
+    val id: String,
+    val name: String,
+    val type: AccountType,
+    val provider: String,
+    val maskedNumber: String?,
+)
+
+/**
+ * One row of an account's transaction list. [countsInBalance] is false when the row is not after the
+ * account's anchor, or is history only on this account's side: the row is shown but moves nothing
+ * (Requirements 70.5 and 72.4).
+ */
+data class AccountTransactionRow(
+    val row: TransactionListRow,
+    val countsInBalance: Boolean,
+)
+
+sealed interface AccountSaveResult {
+    data class Saved(val accountId: String) : AccountSaveResult
+
+    /** Nothing was written. Every field error found, in a fixed order. */
+    data class Invalid(val errors: List<AccountFieldError>) : AccountSaveResult
+    data object NotFound : AccountSaveResult
+    data object StorageFull : AccountSaveResult
+    data object Failed : AccountSaveResult
+}
+
+sealed interface AssignResult {
+    /** The row now uses the account. [countsInBalance] false means the balance did not change (Requirement 72.4). */
+    data class Assigned(val countsInBalance: Boolean) : AssignResult
+
+    /** The row is now Unassigned. */
+    data object Cleared : AssignResult
+    data object TransactionNotFound : AssignResult
+    data object AccountNotFound : AssignResult
+
+    /** An archived account cannot take a row, unless the row already uses it. */
+    data object AccountArchived : AssignResult
+
+    /** The account is already the row's transfer or loan-instalment destination. */
+    data object SameAsDestination : AssignResult
+
+    /** A Balance Adjustment entry is read-only (Requirement 71.5). */
+    data object ReadOnly : AssignResult
+    data object StorageFull : AssignResult
+    data object Failed : AssignResult
+}
+
+/** Accounts: the rules of Requirements 66 to 70 and 72. Adjust Balance, archive and delete come later. */
+class AccountRepository(private val db: AppDatabase, private val time: TimeSource) {
+    private val dao = db.accounts()
+    private val txDao = db.transactions()
+
+    /** Accounts with computed balances, oldest first. Archived ones only when [includeArchived]. */
+    fun observeAccounts(includeArchived: Boolean = false): Flow<List<AccountWithBalance>> =
+        combine(dao.observeAll(), dao.flows()) { accounts, flows ->
+            val today = time.today()
+            val byId = flows.associateBy { it.accountId }
+            accounts.filter { includeArchived || !it.archived }
+                .map { a -> withBalance(a, byId[a.id]?.toFlow(), today) }
+        }
+
+    /** One account (archived too), or null when it does not exist. */
+    fun observeAccount(id: String): Flow<AccountWithBalance?> =
+        combine(dao.observe(id), dao.flows()) { account, flows ->
+            account?.let { withBalance(it, flows.firstOrNull { f -> f.accountId == id }?.toFlow(), time.today()) }
+        }
+
+    /** The account's transactions, newest first, as source or destination. Empty for an unknown id. */
+    fun observeTransactions(accountId: String): Flow<List<AccountTransactionRow>> =
+        combine(dao.observe(accountId), txDao.rowsOfAccount(accountId)) { account, rows ->
+            if (account == null) emptyList() else rows.map { AccountTransactionRow(it, countsInBalance(account, it.tx)) }
+        }
+
+    /** Active accounts only, for the Account field and Save… (Requirement 72.1). */
+    fun pickerAccounts(): Flow<List<AccountOption>> = dao.observeAll().map { list ->
+        list.filter { !it.archived }
+            .map { AccountOption(it.id, it.name, it.type, it.provider, AccountRules.maskedNumber(it.last4)) }
+    }
+
+    /** Whether the type may not change between asset, revolving, and loan: the account has transactions (66.6). */
+    suspend fun isTypeFamilyLocked(accountId: String): Boolean = dao.transactionCount(accountId) > 0
+
+    /** Built-in banks and providers plus those already used, filtered by [query]. */
+    suspend fun providerSuggestions(query: String = ""): List<String> = BankProviders.suggest(query, dao.providers())
+
+    /** The account's aliases, apps first then keywords. */
+    suspend fun aliases(accountId: String): List<AccountAlias> =
+        dao.matchersOf(accountId).map { AccountAlias(it.kind, it.value) }
+
+    /**
+     * Adds an account and its aliases in one database transaction. The stated [opening] balance becomes
+     * the anchor as of this minute ([AccountRules.anchorInstant]); no transaction is written (Requirement 66.4). [opening] is
+     * required.
+     */
+    suspend fun add(form: AccountForm, opening: OpeningBalance?): AccountSaveResult {
+        val clean = AccountRules.clean(form)
+        val errors = AccountRules.validate(clean, opening, requireOpening = true)
+        if (errors.isNotEmpty()) return AccountSaveResult.Invalid(errors)
+        val now = time.now()
+        val entity = AccountEntity(
+            id = UUID.randomUUID().toString(),
+            name = clean.name,
+            type = clean.type,
+            provider = clean.provider,
+            last4 = clean.last4,
+            anchorMinor = AccountRules.anchorMinor(clean, opening!!),
+            balanceAsOf = AccountRules.anchorInstant(now),
+            asOfDate = time.today(),
+            creditLimitMinor = clean.creditLimitMinor,
+            principalMinor = clean.principalMinor,
+            statementDate = clean.statementDate,
+            dueDay = clean.dueDay,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val result = writeAtomically("account_add") {
+            dao.insert(entity)
+            clean.aliases.forEach { dao.insertMatcher(AccountMatcherEntity(entity.id, it.kind, it.value)) }
+        }
+        return result.toSave(entity.id)
+    }
+
+    /**
+     * Edits an account and replaces its aliases with `form.aliases`, in one database transaction. The
+     * anchor, `balance_as_of` and the archived flag never change here (Requirement 66.5). When the type
+     * would move to another family while the account has transactions, nothing is written and the
+     * result is [AccountFieldError.TYPE_FAMILY_LOCKED] (Requirement 66.6). When the family changes with no
+     * transactions, the anchor keeps its number and takes the new family's meaning.
+     */
+    suspend fun update(id: String, form: AccountForm): AccountSaveResult {
+        val existing = dao.byId(id) ?: return AccountSaveResult.NotFound
+        val clean = AccountRules.clean(form)
+        val errors = AccountRules.validate(clean, opening = null, requireOpening = false)
+        if (errors.isNotEmpty()) return AccountSaveResult.Invalid(errors)
+        var lockedOrGone: AccountSaveResult? = null
+        val result = writeAtomically("account_update") {
+            val current = dao.byId(id)
+            if (current == null) {
+                lockedOrGone = AccountSaveResult.NotFound
+                return@writeAtomically
+            }
+            if (clean.type.family != current.type.family && dao.transactionCount(id) > 0) {
+                lockedOrGone = AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_FAMILY_LOCKED))
+                return@writeAtomically
+            }
+            val updated = current.copy(
+                name = clean.name,
+                type = clean.type,
+                provider = clean.provider,
+                last4 = clean.last4,
+                creditLimitMinor = clean.creditLimitMinor,
+                principalMinor = clean.principalMinor,
+                statementDate = clean.statementDate,
+                dueDay = clean.dueDay,
+                updatedAt = time.now(),
+            )
+            if (dao.update(updated) != 1) throw SQLiteException("row missing")
+            replaceMatchers(id, clean.aliases)
+        }
+        lockedOrGone?.let { return it }
+        return result.toSave(existing.id)
+    }
+
+    /** Replaces the account's aliases. Blanks and repeats are dropped. [WriteResult.Failed] for an unknown account. */
+    suspend fun saveAliases(accountId: String, aliases: List<AccountAlias>): WriteResult {
+        val clean = AccountRules.cleanAliases(aliases)
+        return writeAtomically("account_aliases") {
+            val current = dao.byId(accountId) ?: throw SQLiteException("row missing")
+            replaceMatchers(accountId, clean)
+            if (dao.update(current.copy(updatedAt = time.now())) != 1) throw SQLiteException("row missing")
+        }
+    }
+
+    /**
+     * Assigns an existing transaction to an account, or clears it with a null [accountId] (Requirement
+     * 72.2). A changed account starts with the history-only mark off. The same account as the row's
+     * destination is refused. A Balance Adjustment entry is refused. [AssignResult.Assigned.countsInBalance]
+     * tells the screen whether to say the balance did not change (Requirement 72.4).
+     */
+    suspend fun assignAccount(transactionId: String, accountId: String?): AssignResult {
+        var outcome: AssignResult = AssignResult.Failed
+        val written = writeAtomically("tx_assign") {
+            val tx = txDao.byId(transactionId)
+            if (tx == null) {
+                outcome = AssignResult.TransactionNotFound
+                return@writeAtomically
+            }
+            if (tx.isAdjustment) {
+                outcome = AssignResult.ReadOnly
+                return@writeAtomically
+            }
+            if (accountId == null) {
+                if (tx.accountId != null) {
+                    if (txDao.update(tx.copy(accountId = null, historyOnly = false, updatedAt = time.now())) != 1) {
+                        throw SQLiteException("row missing")
+                    }
+                }
+                outcome = AssignResult.Cleared
+                return@writeAtomically
+            }
+            val account = dao.byId(accountId)
+            if (account == null) {
+                outcome = AssignResult.AccountNotFound
+                return@writeAtomically
+            }
+            if (account.archived && tx.accountId != accountId) {
+                outcome = AssignResult.AccountArchived
+                return@writeAtomically
+            }
+            if (tx.transferAccountId == accountId) {
+                outcome = AssignResult.SameAsDestination
+                return@writeAtomically
+            }
+            val updated = if (tx.accountId == accountId) {
+                tx
+            } else {
+                tx.copy(accountId = accountId, historyOnly = false, updatedAt = time.now())
+                    .also { if (txDao.update(it) != 1) throw SQLiteException("row missing") }
+            }
+            outcome = AssignResult.Assigned(countsInBalance(account, updated))
+        }
+        return when (written) {
+            WriteResult.Success -> outcome
+            WriteResult.StorageFull -> AssignResult.StorageFull
+            WriteResult.Failed -> AssignResult.Failed
+        }
+    }
+
+    /**
+     * Whether a transaction with this [occurrence] and [source] on [accountId] would be after the
+     * account's anchor, so it changes the balance (Requirements 70.1 and 72.4). A screen calls this
+     * before saving to warn that it will not. Null when the account does not exist. A statement import
+     * compares by date, anything else by instant.
+     */
+    suspend fun isAfterAnchor(accountId: String, occurrence: Occurrence, source: TxSource = TxSource.MANUAL): Boolean? {
+        val a = dao.byId(accountId) ?: return null
+        return BalanceMath.isAfterAnchor(source == TxSource.IMPORT, occurrence.instant, occurrence.localDate, a.balanceAsOf, a.asOfDate)
+    }
+
+    private fun withBalance(account: AccountEntity, flow: com.normans.financetracker.account.AccountFlow?, today: java.time.LocalDate) =
+        AccountWithBalance(
+            account = account,
+            balance = AccountBalances.compute(account.terms(), flow, today),
+            maskedNumber = AccountRules.maskedNumber(account.last4),
+        )
+
+    private suspend fun replaceMatchers(accountId: String, aliases: List<AccountAlias>) {
+        dao.deleteMatchers(accountId)
+        aliases.forEach { dao.insertMatcher(AccountMatcherEntity(accountId, it.kind, it.value)) }
+    }
+
+    /** Runs [block] in one database transaction; a full disk is reported as such (SQLite's rollback hides it). */
+    private suspend fun writeAtomically(event: String, block: suspend () -> Unit): WriteResult {
+        var full = false
+        val result = runWrite(event) {
+            db.withTransaction {
+                try {
+                    block()
+                } catch (e: SQLiteFullException) {
+                    full = true
+                    throw e
+                }
+            }
+        }
+        return if (full) WriteResult.StorageFull else result
+    }
+
+    private fun WriteResult.toSave(id: String): AccountSaveResult = when (this) {
+        WriteResult.Success -> AccountSaveResult.Saved(id)
+        WriteResult.StorageFull -> AccountSaveResult.StorageFull
+        WriteResult.Failed -> AccountSaveResult.Failed
+    }
+}
+
+/** Whether a row may take [accountId]: the account exists and is active, or the row already uses it. */
+internal suspend fun AccountDao.canTake(accountId: String, current: String?): Boolean {
+    val a = byId(accountId) ?: return false
+    return !a.archived || accountId == current
+}
+
+/** Whether a row on this account's side moves its balance: after the anchor and not history only. */
+internal fun countsInBalance(account: AccountEntity, tx: TransactionEntity): Boolean {
+    val after = BalanceMath.isAfterAnchor(
+        tx.source == TxSource.IMPORT, tx.occurredAt, tx.localDate, account.balanceAsOf, account.asOfDate,
+    )
+    val fromThis = tx.accountId == account.id && !tx.historyOnly
+    val toThis = tx.transferAccountId == account.id && !tx.transferHistoryOnly
+    return after && (fromThis || toThis)
+}
