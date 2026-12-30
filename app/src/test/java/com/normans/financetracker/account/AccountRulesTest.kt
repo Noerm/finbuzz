@@ -136,6 +136,113 @@ class AccountRulesTest {
         )
     }
 
+    // Requirement 67.2: 8 or more digits in a run are a full number.
+
+    @Test fun sevenDigitsAreAllowedAndEightAreNot() {
+        assertEquals(false, AccountRules.hasFullNumber("1234567"))
+        assertEquals(true, AccountRules.hasFullNumber("12345678"))
+        assertEquals(false, AccountRules.hasFullNumber("Card 1234567"))
+        assertEquals(true, AccountRules.hasFullNumber("Card 12345678"))
+        assertEquals(false, AccountRules.hasFullNumber("Savings 1234"))
+        assertEquals(false, AccountRules.hasFullNumber(""))
+    }
+
+    @Test fun singleSeparatorsDoNotBreakARunAtTheSevenAndEightBoundary() {
+        for (sep in listOf(" ", "\u00A0", "-", ".")) {
+            assertEquals("7 digits, sep '$sep'", false, AccountRules.hasFullNumber("123" + sep + "4567"))
+            assertEquals("8 digits, sep '$sep'", true, AccountRules.hasFullNumber("1234" + sep + "5678"))
+            assertEquals("16 digits, sep '$sep'", true, AccountRules.hasFullNumber("1234${sep}5678${sep}9012${sep}3456"))
+        }
+        // Mixed single separators.
+        assertEquals(true, AccountRules.hasFullNumber("1234-5678 9012"))
+    }
+
+    @Test fun twoSeparatorsInARowOrAnyOtherCharacterBreakTheRun() {
+        assertEquals(false, AccountRules.hasFullNumber("1234  5678"))
+        assertEquals(false, AccountRules.hasFullNumber("1234 - 5678"))
+        assertEquals(false, AccountRules.hasFullNumber("1234/5678"))
+        assertEquals(false, AccountRules.hasFullNumber("1234a5678"))
+        assertEquals(false, AccountRules.hasFullNumber("-1234567"))
+        assertEquals(false, AccountRules.hasFullNumber("1234567 "))
+        // A broken run starts again: 4 + 4 digits split by two spaces, then 8 together.
+        assertEquals(true, AccountRules.hasFullNumber("1234  5678 order 12345678"))
+    }
+
+    @Test fun nameProviderAndKeywordWithAFullNumberAreRefused() {
+        assertEquals(listOf(AccountFieldError.NAME_HAS_FULL_NUMBER), errors(form(name = "Daily 12345678")))
+        assertEquals(emptyList<AccountFieldError>(), errors(form(name = "Daily 1234567")))
+        assertEquals(listOf(AccountFieldError.PROVIDER_HAS_FULL_NUMBER), errors(form(provider = "Bank 1234 5678")))
+        assertEquals(emptyList<AccountFieldError>(), errors(form(provider = "Bank 123 4567")))
+        val withKeyword = { value: String ->
+            form().copy(aliases = listOf(AccountAlias(MatcherKind.KEYWORD, value)))
+        }
+        assertEquals(listOf(AccountFieldError.KEYWORD_HAS_FULL_NUMBER), errors(withKeyword("acct 1234-5678")))
+        assertEquals(emptyList<AccountFieldError>(), errors(withKeyword("acct 1234-567")))
+        // On an edit too.
+        assertEquals(
+            listOf(AccountFieldError.NAME_HAS_FULL_NUMBER),
+            errors(form(name = "Daily 12345678"), opening = null, requireOpening = false),
+        )
+    }
+
+    @Test fun appAliasesArePackageNamesAndAreNotChecked() {
+        val f = form().copy(aliases = listOf(AccountAlias(MatcherKind.APP, "com.example.app12345678")))
+        assertEquals(emptyList<AccountFieldError>(), errors(f))
+        assertEquals(false, AccountRules.hasFullNumberKeyword(f.aliases))
+    }
+
+    @Test fun blankNameStaysABlankErrorNotAFullNumberError() {
+        assertEquals(listOf(AccountFieldError.NAME_BLANK), errors(form(name = "  ")))
+    }
+
+    // Requirement 66.6: which types an edit may choose.
+
+    @Test fun withTransactionsOnlyTheSameFamilyIsAllowed() {
+        assertEquals(
+            listOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CASH, AccountType.E_WALLET),
+            AccountRules.allowedTypes(AccountType.CASH, hasTransactions = true, anchorMinor = 0),
+        )
+        assertEquals(
+            listOf(AccountType.CREDIT_CARD, AccountType.BNPL),
+            AccountRules.allowedTypes(AccountType.BNPL, hasTransactions = true, anchorMinor = 5_000),
+        )
+        assertEquals(listOf(AccountType.LOAN), AccountRules.allowedTypes(AccountType.LOAN, hasTransactions = true, anchorMinor = 0))
+    }
+
+    @Test fun withNoTransactionsAndANonZeroAnchorOnlyTheSameSideIsAllowed() {
+        val assets = listOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CASH, AccountType.E_WALLET)
+        val debts = listOf(AccountType.CREDIT_CARD, AccountType.BNPL, AccountType.LOAN)
+        for (anchor in listOf(1L, -1L, 100_000L)) {
+            assertEquals(assets, AccountRules.allowedTypes(AccountType.SAVINGS, hasTransactions = false, anchorMinor = anchor))
+            assertEquals(debts, AccountRules.allowedTypes(AccountType.CREDIT_CARD, hasTransactions = false, anchorMinor = anchor))
+            assertEquals(debts, AccountRules.allowedTypes(AccountType.LOAN, hasTransactions = false, anchorMinor = anchor))
+        }
+    }
+
+    @Test fun withNoTransactionsAndAZeroAnchorAnyTypeIsAllowed() {
+        for (current in AccountType.entries) {
+            assertEquals(
+                AccountType.entries.toList(),
+                AccountRules.allowedTypes(current, hasTransactions = false, anchorMinor = 0),
+            )
+        }
+    }
+
+    @Test fun typeChangeErrorsAreTheFamilyLockWithTransactionsAndTheSideLockWithout() {
+        fun error(from: AccountType, to: AccountType, tx: Boolean, anchor: Long) =
+            AccountRules.typeChangeError(from, to, tx, anchor)
+        assertEquals(AccountFieldError.TYPE_FAMILY_LOCKED, error(AccountType.SAVINGS, AccountType.CREDIT_CARD, true, 0))
+        assertEquals(AccountFieldError.TYPE_FAMILY_LOCKED, error(AccountType.CREDIT_CARD, AccountType.LOAN, true, 0))
+        assertNull(error(AccountType.SAVINGS, AccountType.CASH, true, 100))
+        assertEquals(AccountFieldError.TYPE_SIDE_LOCKED, error(AccountType.SAVINGS, AccountType.LOAN, false, 100))
+        assertEquals(AccountFieldError.TYPE_SIDE_LOCKED, error(AccountType.BNPL, AccountType.CASH, false, -100))
+        assertNull(error(AccountType.CREDIT_CARD, AccountType.LOAN, false, 100))
+        assertNull(error(AccountType.LOAN, AccountType.BNPL, false, 100))
+        assertNull(error(AccountType.SAVINGS, AccountType.E_WALLET, false, 100))
+        assertNull(error(AccountType.SAVINGS, AccountType.LOAN, false, 0))
+        assertNull(error(AccountType.LOAN, AccountType.CURRENT, false, 0))
+    }
+
     @Test fun providerSuggestionsFilterPrefixFirstAndMergeUsedNames() {
         assertEquals(true, BankProviders.suggest("").containsAll(listOf("Maybank", "CIMB", "Cash")))
         val hits = BankProviders.suggest("bank", used = listOf("Bank of Nowhere", "maybank"))

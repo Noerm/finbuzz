@@ -154,9 +154,139 @@ class AccountRepositoryTest {
     }
 
     @Test fun typeFamilyMayChangeWhileThereAreNoTransactions() = runTest {
-        val id = addAccount()
+        val id = addAccount(opening = 0)
         assertTrue(accounts.update(id, card()) is AccountSaveResult.Saved)
         assertEquals(AccountType.CREDIT_CARD, row(id).account.type)
+    }
+
+    private fun loan() = AccountForm("Loan", AccountType.LOAN, "CIMB")
+
+    @Test fun withNoTransactionsAndAStoredBalanceTheTypeStaysOnItsSide() = runTest {
+        val asset = addAccount(opening = 100_000)
+        assertTrue(accounts.isTypeSideLocked(asset))
+        assertFalse(accounts.isTypeFamilyLocked(asset))
+        // Money you have to money you owe: refused, nothing written.
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_SIDE_LOCKED)),
+            accounts.update(asset, card()),
+        )
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_SIDE_LOCKED)),
+            accounts.update(asset, loan()),
+        )
+        assertEquals(AccountType.SAVINGS, row(asset).account.type)
+        assertEquals(100_000L, row(asset).account.anchorMinor)
+        // Asset to asset is allowed.
+        assertTrue(accounts.update(asset, savings().copy(type = AccountType.E_WALLET)) is AccountSaveResult.Saved)
+        assertEquals(AccountType.E_WALLET, row(asset).account.type)
+
+        // A debt account: card to loan and back are allowed, to an asset type is not.
+        val debt = addAccount(card(), opening = 50_000)
+        assertTrue(accounts.update(debt, loan()) is AccountSaveResult.Saved)
+        assertEquals(AccountType.LOAN, row(debt).account.type)
+        assertTrue(accounts.update(debt, card()) is AccountSaveResult.Saved)
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_SIDE_LOCKED)),
+            accounts.update(debt, savings()),
+        )
+        assertEquals(AccountType.CREDIT_CARD, row(debt).account.type)
+        assertEquals(50_000L, row(debt).account.anchorMinor)
+    }
+
+    @Test fun aNegativeStoredBalanceAlsoKeepsTheSide() = runTest {
+        val id = addAccount(opening = -2_500)
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_SIDE_LOCKED)),
+            accounts.update(id, card()),
+        )
+    }
+
+    @Test fun withNoTransactionsAndAZeroBalanceAnyTypeIsAllowedBothWays() = runTest {
+        val id = addAccount(opening = 0)
+        assertFalse(accounts.isTypeSideLocked(id))
+        assertTrue(accounts.update(id, loan()) is AccountSaveResult.Saved)
+        assertEquals(AccountType.LOAN, row(id).account.type)
+        assertTrue(accounts.update(id, card()) is AccountSaveResult.Saved)
+        assertTrue(accounts.update(id, savings()) is AccountSaveResult.Saved)
+        assertEquals(AccountType.SAVINGS, row(id).account.type)
+        assertEquals(0L, row(id).account.anchorMinor)
+    }
+
+    @Test fun withTransactionsTheFamilyLockStillWinsEvenWithAZeroBalance() = runTest {
+        val id = addAccount(opening = 0)
+        t.ledger.addManual(t.draft(TxType.EXPENSE, 500, after).copy(accountId = id), "MYR")
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_FAMILY_LOCKED)),
+            accounts.update(id, card()),
+        )
+        assertFalse(accounts.isTypeSideLocked(id))
+    }
+
+    @Test fun isTypeSideLockedIsFalseForAnUnknownAccount() = runTest {
+        assertFalse(accounts.isTypeSideLocked("nope"))
+    }
+
+    // Requirement 67.2: no full account or card numbers.
+
+    @Test fun addRefusesAFullNumberInTheNameProviderOrKeywordAndWritesNothing() = runTest {
+        val bad = listOf(
+            savings("Daily 12345678") to AccountFieldError.NAME_HAS_FULL_NUMBER,
+            savings().copy(provider = "Maybank 1234-5678") to AccountFieldError.PROVIDER_HAS_FULL_NUMBER,
+            savings().copy(aliases = listOf(AccountAlias(MatcherKind.KEYWORD, "acct 1234 5678"))) to
+                AccountFieldError.KEYWORD_HAS_FULL_NUMBER,
+        )
+        for ((form, error) in bad) {
+            assertEquals(AccountSaveResult.Invalid(listOf(error)), accounts.add(form, OpeningBalance(0)))
+        }
+        assertTrue(accounts.observeAccounts(includeArchived = true).first().isEmpty())
+    }
+
+    @Test fun addAllowsSevenDigitsAndAppAliasesWithDigits() = runTest {
+        val id = addAccount(
+            savings("Daily 1234567").copy(
+                provider = "Maybank 123 4567",
+                aliases = listOf(
+                    AccountAlias(MatcherKind.KEYWORD, "acct 123-4567"),
+                    AccountAlias(MatcherKind.APP, "com.example.app12345678"),
+                ),
+            ),
+        )
+        assertEquals("Daily 1234567", row(id).account.name)
+        assertEquals(2, accounts.aliases(id).size)
+    }
+
+    @Test fun updateRefusesAFullNumberAndKeepsTheStoredAccount() = runTest {
+        val id = addAccount(savings("Daily").copy(aliases = listOf(AccountAlias(MatcherKind.KEYWORD, "pay"))))
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.NAME_HAS_FULL_NUMBER)),
+            accounts.update(id, savings("Acct 12345678").copy(aliases = listOf(AccountAlias(MatcherKind.KEYWORD, "pay")))),
+        )
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.PROVIDER_HAS_FULL_NUMBER)),
+            accounts.update(id, savings().copy(provider = "12345678")),
+        )
+        assertEquals(
+            AccountSaveResult.Invalid(listOf(AccountFieldError.KEYWORD_HAS_FULL_NUMBER)),
+            accounts.update(id, savings().copy(aliases = listOf(AccountAlias(MatcherKind.KEYWORD, "1234.5678")))),
+        )
+        assertEquals("Daily", row(id).account.name)
+        assertEquals("Maybank", row(id).account.provider)
+        assertEquals(listOf(AccountAlias(MatcherKind.KEYWORD, "pay")), accounts.aliases(id))
+        // 7 digits is fine on an edit.
+        assertTrue(accounts.update(id, savings("Acct 1234567")) is AccountSaveResult.Saved)
+    }
+
+    @Test fun saveAliasesRefusesAKeywordWithAFullNumber() = runTest {
+        val id = addAccount(savings().copy(aliases = listOf(AccountAlias(MatcherKind.KEYWORD, "pay"))))
+        assertEquals(
+            WriteResult.Failed,
+            accounts.saveAliases(id, listOf(AccountAlias(MatcherKind.KEYWORD, "12345678"))),
+        )
+        assertEquals(listOf(AccountAlias(MatcherKind.KEYWORD, "pay")), accounts.aliases(id))
+        assertEquals(
+            WriteResult.Success,
+            accounts.saveAliases(id, listOf(AccountAlias(MatcherKind.KEYWORD, "1234567"), AccountAlias(MatcherKind.APP, "com.example.app12345678"))),
+        )
     }
 
     @Test fun ledgerAddWithAccountMovesTheBalanceOnlyAfterTheAnchor() = runTest {

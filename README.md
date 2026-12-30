@@ -16,6 +16,11 @@ Finance Tracker: an offline Android app for tracking income and expenses, with a
   - The Preview checks the rows against the statement's printed totals, flags possible duplicates, and writes nothing until you confirm.
 - **Notification capture:** reads notifications from the payment apps you select, with extra rules for Maybank transfers. A clear RM payment is saved to the ledger when your currency is MYR. Messages that mention a TAC, OTP or other security code are ignored and never stored, and so are approval prompts and promotions with no amount. Anything else it reads, such as an unclear, failed or requested payment, waits in Needs review.
 
+## Phase 2 so far
+
+- **Accounts:** savings, current, cash, e-wallet, credit card, loan and BNPL accounts, each with a balance that starts from a figure you state. Transactions can be assigned to an account, Adjust Balance corrects the figure without counting as income or expense, and accounts can be archived or deleted. Only the last four digits of an account number are kept.
+- Transfers, net worth, matching notifications to accounts, and recurring bills are not built yet.
+
 ## Known limits in Phase 1
 
 - Only statements from made-up banks and Maybank samples have been tested. Statements from other banks may need Match columns or a fix.

@@ -204,6 +204,117 @@ class AccountFormViewModelTest {
         assertEquals(99_500L, updated.balance.balanceMinor)
     }
 
+    private suspend fun savedAccount(type: AccountType, opening: Long, withTransaction: Boolean = false): String {
+        val form = when (type.family) {
+            com.normans.financetracker.domain.AccountFamily.REVOLVING ->
+                AccountForm("Coral Card", type, "Palm Bank", creditLimitMinor = 500_000)
+            else -> AccountForm("Harbour Savings", type, "River Bank")
+        }
+        val id = (accounts.add(form, OpeningBalance(opening)) as AccountSaveResult.Saved).accountId
+        if (withTransaction) {
+            t.ledger.addManual(t.draft(TxType.EXPENSE, 500, LocalDate.of(2026, 12, 10), "Tea").copy(accountId = id), "MYR")
+        }
+        return id
+    }
+
+    private suspend fun loadedEdit(id: String): AccountFormViewModel {
+        val vm = vm(editId = id)
+        real { vm.state.first { it.loaded && it.fields.name.isNotEmpty() } }
+        return vm
+    }
+
+    @Test fun editOfAnAccountWithNoTransactionsAndAStoredBalanceOffersOnlyTheSameSide() = runTest {
+        val vm = loadedEdit(savedAccount(AccountType.SAVINGS, opening = 100_000))
+        val s = vm.state.value
+        assertFalse(s.typeFamilyLocked)
+        assertTrue(s.typeSideLocked)
+        assertTrue(s.typeRestricted)
+        assertEquals(
+            listOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CASH, AccountType.E_WALLET),
+            s.allowedTypes,
+        )
+        vm.setType(AccountType.CREDIT_CARD)
+        assertEquals(AccountType.SAVINGS, vm.state.value.fields.type)
+        vm.setType(AccountType.CASH)
+        assertEquals(AccountType.CASH, vm.state.value.fields.type)
+    }
+
+    @Test fun editOfADebtAccountWithNoTransactionsOffersCardBnplAndLoan() = runTest {
+        val vm = loadedEdit(savedAccount(AccountType.CREDIT_CARD, opening = 20_000))
+        assertEquals(
+            listOf(AccountType.CREDIT_CARD, AccountType.BNPL, AccountType.LOAN),
+            vm.state.value.allowedTypes,
+        )
+        vm.setType(AccountType.SAVINGS)
+        assertEquals(AccountType.CREDIT_CARD, vm.state.value.fields.type)
+        vm.setType(AccountType.LOAN)
+        assertEquals(AccountType.LOAN, vm.state.value.fields.type)
+    }
+
+    @Test fun editOfAnAccountWithNoTransactionsAndAZeroBalanceOffersEveryType() = runTest {
+        val id = savedAccount(AccountType.SAVINGS, opening = 0)
+        val vm = loadedEdit(id)
+        val s = vm.state.value
+        assertFalse(s.typeRestricted)
+        assertEquals(AccountType.entries.toList(), s.allowedTypes)
+        vm.setType(AccountType.CREDIT_CARD)
+        assertEquals(AccountType.CREDIT_CARD, vm.state.value.fields.type)
+        vm.setCreditLimitText("5000", myr)
+        vm.save(myr)
+        assertEquals(AccountFormEvent.Saved(id), real { vm.events.first() })
+        assertEquals(AccountType.CREDIT_CARD, accounts.observeAccount(id).first()!!.account.type)
+    }
+
+    @Test fun editOfAnAccountWithTransactionsStaysInItsFamilyWhateverTheBalance() = runTest {
+        val vm = loadedEdit(savedAccount(AccountType.SAVINGS, opening = 0, withTransaction = true))
+        assertTrue(vm.state.value.typeFamilyLocked)
+        assertEquals(
+            listOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CASH, AccountType.E_WALLET),
+            vm.state.value.allowedTypes,
+        )
+    }
+
+    @Test fun fullNumberInTheNameOrProviderIsShownOnTheFieldAndClearsOnEdit() = runTest {
+        val vm = vm()
+        vm.setName("Daily 12345678")
+        vm.setProvider("River Bank")
+        vm.setBalanceText("10", myr)
+        vm.save(myr)
+        val state = real { vm.state.first { !it.saving && it.fieldErrors.isNotEmpty() } }
+        assertEquals(setOf(AccountFieldError.NAME_HAS_FULL_NUMBER), state.fieldErrors)
+        assertTrue(accounts.observeAccounts(includeArchived = true).first().isEmpty())
+
+        vm.setName("Daily 1234567")
+        assertTrue(vm.state.value.fieldErrors.isEmpty())
+        vm.setProvider("Bank 1234 5678")
+        vm.save(myr)
+        val second = real { vm.state.first { !it.saving && it.fieldErrors.isNotEmpty() } }
+        assertEquals(setOf(AccountFieldError.PROVIDER_HAS_FULL_NUMBER), second.fieldErrors)
+        vm.setProvider("Bank 123 4567")
+        assertTrue(vm.state.value.fieldErrors.isEmpty())
+        vm.save(myr)
+        real { vm.events.first() } as AccountFormEvent.Saved
+    }
+
+    @Test fun aKeywordWithAFullNumberIsRefusedWhenAddedAndASevenDigitOneIsKept() {
+        val vm = vm()
+        assertFalse(vm.addKeywordAlias("acct 1234-5678"))
+        assertTrue(AccountFieldError.KEYWORD_HAS_FULL_NUMBER in vm.state.value.fieldErrors)
+        assertTrue(vm.state.value.fields.aliases.isEmpty())
+        vm.onKeywordTextChanged()
+        assertTrue(vm.state.value.fieldErrors.isEmpty())
+        assertTrue(vm.addKeywordAlias("acct 123-4567"))
+        assertEquals(listOf(AccountAlias(MatcherKind.KEYWORD, "acct 123-4567")), vm.state.value.fields.aliases)
+        assertTrue(vm.state.value.fieldErrors.isEmpty())
+    }
+
+    @Test fun anAppAliasWithDigitsIsNotChecked() {
+        val vm = vm()
+        vm.toggleAppAlias("com.example.app12345678")
+        assertEquals(listOf(AccountAlias(MatcherKind.APP, "com.example.app12345678")), vm.state.value.fields.aliases)
+        assertTrue(vm.state.value.fieldErrors.isEmpty())
+    }
+
     @Test fun draftSurvivesThroughSavedState() {
         val handle = SavedStateHandle()
         vm(handle = handle).apply {

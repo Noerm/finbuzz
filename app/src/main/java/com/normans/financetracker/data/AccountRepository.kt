@@ -226,6 +226,15 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
     /** Whether the type may not change between asset, revolving, and loan: the account has transactions (66.6). */
     suspend fun isTypeFamilyLocked(accountId: String): Boolean = dao.transactionCount(accountId) > 0
 
+    /**
+     * Whether the account has no transactions but a stored balance that is not zero, so the type may
+     * only change between asset and asset, or revolving and loan (66.6). False for an unknown account.
+     */
+    suspend fun isTypeSideLocked(accountId: String): Boolean {
+        val account = dao.byId(accountId) ?: return false
+        return account.anchorMinor != 0L && dao.transactionCount(accountId) == 0
+    }
+
     /** Built-in banks and providers plus those already used, filtered by [query]. */
     suspend fun providerSuggestions(query: String = ""): List<String> = BankProviders.suggest(query, dao.providers())
 
@@ -268,10 +277,14 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
 
     /**
      * Edits an account and replaces its aliases with `form.aliases`, in one database transaction. The
-     * anchor, `balance_as_of` and the archived flag never change here (Requirement 66.5). When the type
-     * would move to another family while the account has transactions, nothing is written and the
-     * result is [AccountFieldError.TYPE_FAMILY_LOCKED] (Requirement 66.6). When the family changes with no
-     * transactions, the anchor keeps its number and takes the new family's meaning.
+     * anchor, `balance_as_of` and the archived flag never change here (Requirement 66.5). The type may
+     * change as [AccountRules.allowedTypes] says (Requirement 66.6): with transactions, within the family
+     * only, else the result is [AccountFieldError.TYPE_FAMILY_LOCKED]; with none and a stored balance that
+     * is not zero, only between asset and asset, or revolving and loan, else
+     * [AccountFieldError.TYPE_SIDE_LOCKED]; with none and a zero stored balance, any type. Nothing is
+     * written on an error. When the family changes, the anchor keeps its number and takes the new
+     * family's meaning. A name, provider or keyword with 8 or more digits in a run is refused
+     * (Requirement 67.2).
      */
     suspend fun update(id: String, form: AccountForm): AccountSaveResult {
         val existing = dao.byId(id) ?: return AccountSaveResult.NotFound
@@ -285,8 +298,14 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
                 lockedOrGone = AccountSaveResult.NotFound
                 return@writeAtomically
             }
-            if (clean.type.family != current.type.family && dao.transactionCount(id) > 0) {
-                lockedOrGone = AccountSaveResult.Invalid(listOf(AccountFieldError.TYPE_FAMILY_LOCKED))
+            val typeError = AccountRules.typeChangeError(
+                current = current.type,
+                target = clean.type,
+                hasTransactions = dao.transactionCount(id) > 0,
+                anchorMinor = current.anchorMinor,
+            )
+            if (typeError != null) {
+                lockedOrGone = AccountSaveResult.Invalid(listOf(typeError))
                 return@writeAtomically
             }
             val updated = current.copy(
@@ -307,9 +326,13 @@ class AccountRepository(private val db: AppDatabase, private val time: TimeSourc
         return result.toSave(existing.id)
     }
 
-    /** Replaces the account's aliases. Blanks and repeats are dropped. [WriteResult.Failed] for an unknown account. */
+    /**
+     * Replaces the account's aliases. Blanks and repeats are dropped. [WriteResult.Failed] for an unknown
+     * account, or when a keyword has 8 or more digits in a run (Requirement 67.2); nothing is written then.
+     */
     suspend fun saveAliases(accountId: String, aliases: List<AccountAlias>): WriteResult {
         val clean = AccountRules.cleanAliases(aliases)
+        if (AccountRules.hasFullNumberKeyword(clean)) return WriteResult.Failed
         return writeAtomically("account_aliases") {
             val current = dao.byId(accountId) ?: throw SQLiteException("row missing")
             replaceMatchers(accountId, clean)

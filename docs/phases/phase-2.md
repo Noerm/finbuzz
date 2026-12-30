@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Planned.** Spec drafted 2026-12-31 |
+| Status | **In progress.** Spec drafted 2026-12-31. Slice 7 complete; slices 8 to 10 not started |
 | Spec folder | [`.kiro/specs/phase-2-money-accounts/`](../../.kiro/specs/phase-2-money-accounts/) |
 | Requirements | 66–96 |
 | Slices | 7–10 |

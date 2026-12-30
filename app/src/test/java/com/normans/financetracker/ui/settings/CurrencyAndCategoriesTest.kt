@@ -1,5 +1,6 @@
 package com.normans.financetracker.ui.settings
 
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.normans.financetracker.MainDispatcherRule
 import com.normans.financetracker.core.money.CurrencyCatalog
+import com.normans.financetracker.account.AccountForm
+import com.normans.financetracker.account.OpeningBalance
+import com.normans.financetracker.data.AccountRepository
+import com.normans.financetracker.data.AccountSaveResult
+import com.normans.financetracker.domain.AccountType
 import com.normans.financetracker.data.CategoryRepository
 import com.normans.financetracker.data.SettingsRepository
 import com.normans.financetracker.data.TestDb
@@ -36,6 +42,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -78,6 +85,91 @@ class CurrencyAndCategoriesTest {
             assertEquals(124_050L, t.ledger.byId(row.id)!!.amountMinor)
             assertEquals(124_050L, t.ledger.balance().first())
         }
+    }
+
+    private val accounts = AccountRepository(t.db, t.time)
+
+    private suspend fun addAccount(
+        type: AccountType = AccountType.SAVINGS,
+        opening: Long,
+        name: String = "Harbour Savings",
+        archived: Boolean = false,
+    ): String {
+        val form = AccountForm(name, type, "River Bank", creditLimitMinor = if (type == AccountType.CREDIT_CARD) 500_000 else null)
+        val id = (accounts.add(form, OpeningBalance(opening)) as AccountSaveResult.Saved).accountId
+        if (archived) t.db.accounts().let { it.update(it.byId(id)!!.copy(archived = true)) }
+        return id
+    }
+
+    // Requirement 66.7: the confirmation also applies when only accounts exist, archived ones included.
+
+    @Test fun onlyAnAccountAsksFirstAndTheExampleComesFromItsBalance() {
+        val id = runBlocking { addAccount(opening = 124_050) }
+        val vm = CurrencyPickerViewModel(settings, t.ledger, accounts)
+        var done = false
+        compose.setContent { TestTheme { CurrencyPickerScreen(vm, onBack = {}, onDone = { done = true }, onFailed = {}) } }
+        compose.onNodeWithTag("currency_search").performTextInput("yen")
+        compose.onNodeWithText("JPY  Japanese yen").performClick()
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.onAllNodes(hasText("Switch to JPY?")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(
+            "Amounts won't be converted. RM${NBSP}1,240.50 will show as ¥${NBSP}124,050. Only the symbol and format change.",
+        ).assertIsDisplayed()
+        // Nothing has changed yet.
+        assertEquals("MYR", runBlocking { settings.settings().first().currency.code })
+        compose.onNodeWithText("Switch").performClick()
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            done
+        }
+        runBlocking {
+            assertEquals("JPY", settings.settings().first().currency.code)
+            assertEquals(124_050L, t.db.accounts().byId(id)!!.anchorMinor)
+        }
+    }
+
+    @Test fun onlyAnArchivedAccountAlsoAsks() = runBlocking {
+        addAccount(opening = 8_800, archived = true)
+        val vm = CurrencyPickerViewModel(settings, t.ledger, accounts)
+        vm.pick(CurrencyCatalog.get("JPY"))
+        val pending = real { vm.state.first { it.pending != null } }.pending!!
+        assertEquals(8_800L, pending.exampleMinor)
+        assertEquals("MYR", settings.settings().first().currency.code)
+    }
+
+    @Test fun onlyAccountsTakeTheExampleFromTheFirstAccountWithAnAmount() = runBlocking {
+        addAccount(opening = 0, name = "Empty")
+        addAccount(type = AccountType.CREDIT_CARD, opening = 50_000, name = "Coral Card")
+        addAccount(opening = 9_900, name = "Later")
+        val vm = CurrencyPickerViewModel(settings, t.ledger, accounts)
+        vm.pick(CurrencyCatalog.get("JPY"))
+        assertEquals(50_000L, real { vm.state.first { it.pending != null } }.pending!!.exampleMinor)
+    }
+
+    @Test fun anAccountWithAZeroBalanceStillAsks() = runBlocking {
+        addAccount(opening = 0)
+        val vm = CurrencyPickerViewModel(settings, t.ledger, accounts)
+        vm.pick(CurrencyCatalog.get("JPY"))
+        assertEquals(0L, real { vm.state.first { it.pending != null } }.pending!!.exampleMinor)
+        assertEquals("MYR", settings.settings().first().currency.code)
+    }
+
+    @Test fun rowsStillGiveTheExampleWhenAccountsExistToo() = runBlocking {
+        addAccount(opening = 8_800)
+        t.add(TxType.INCOME, 124_050, LocalDate.of(2026, 12, 1), "Salary")
+        val vm = CurrencyPickerViewModel(settings, t.ledger, accounts)
+        vm.pick(CurrencyCatalog.get("JPY"))
+        assertEquals(124_050L, real { vm.state.first { it.pending != null } }.pending!!.exampleMinor)
+    }
+
+    @Test fun noRowsAndNoAccountsSwitchesAtOnceEvenWithTheAccountRepository() = runBlocking {
+        val vm = CurrencyPickerViewModel(settings, t.ledger, accounts)
+        vm.pick(CurrencyCatalog.get("JPY"))
+        real { vm.events.first() }
+        assertEquals("JPY", settings.settings().first().currency.code)
+        assertNull(vm.state.value.pending)
     }
 
     @Test fun switchResetsTheSymbolPositionToTheNewCurrencyDefault() = runBlocking {

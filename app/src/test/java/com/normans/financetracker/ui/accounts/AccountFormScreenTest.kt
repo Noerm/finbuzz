@@ -1,14 +1,17 @@
 package com.normans.financetracker.ui.accounts
 
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
@@ -25,12 +28,14 @@ import com.normans.financetracker.ui.NBSP
 import com.normans.financetracker.ui.TestTheme
 import com.normans.financetracker.ui.capture.InstalledApp
 import com.normans.financetracker.ui.capture.InstalledApps
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 
@@ -136,7 +141,84 @@ class AccountFormScreenTest {
         compose.onNodeWithText("Edit account").assertIsDisplayed()
         compose.onNodeWithTag("account_edit_balance_note").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("account_type_locked_helper").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Account type can't switch between asset, credit, and loan while transactions exist.")
+            .assertIsDisplayed()
         assertTrue(compose.onAllNodes(hasText("Current balance")).fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun savedSavings(opening: Long): String = runBlocking {
+        (
+            accounts.add(AccountForm("Harbour Savings", AccountType.SAVINGS, "River Bank"), OpeningBalance(opening))
+                as AccountSaveResult.Saved
+            ).accountId
+    }
+
+    private fun waitForText(text: String) = compose.waitUntil(5_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private val sideHelper = "To switch between money you have and money you owe, delete this account and add it again."
+    private val fullNumberError = "Don't enter a full account or card number. Use Last 4 digits."
+
+    @Test fun editWithAStoredBalanceAndNoTransactionsOffersAssetTypesAndTheHelperLine() {
+        show(editId = savedSavings(opening = 100_000))
+        waitForText("Harbour Savings")
+        compose.onNodeWithTag("account_type_locked_helper").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(sideHelper).assertIsDisplayed()
+
+        compose.onNodeWithTag("account_type").performScrollTo().performClick()
+        compose.onNodeWithTag("account_type_option_cash").assertExists()
+        assertTrue(compose.onAllNodes(hasTestTag("account_type_option_credit_card")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasTestTag("account_type_option_loan")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun editWithAZeroBalanceAndNoTransactionsOffersEveryTypeAndNoHelperLine() {
+        show(editId = savedSavings(opening = 0))
+        waitForText("Harbour Savings")
+        assertTrue(compose.onAllNodes(hasTestTag("account_type_locked_helper")).fetchSemanticsNodes().isEmpty())
+
+        compose.onNodeWithTag("account_type").performScrollTo().performClick()
+        compose.onNodeWithTag("account_type_option_credit_card").assertExists()
+        compose.onNodeWithTag("account_type_option_loan").assertExists()
+    }
+
+    @Test fun aFullNumberInTheNameShowsTheErrorOnTheFieldAndSavesNothing() {
+        var saved = false
+        show(onSaved = { saved = true })
+        compose.onNodeWithTag("account_name").performTextInput("Daily 12345678")
+        compose.onNodeWithTag("account_provider").performTextInput("River Bank")
+        compose.onNodeWithTag("account_balance").performScrollTo().performTextInput("10")
+        compose.onNodeWithTag("account_save").performScrollTo().performClick()
+        waitForText(fullNumberError)
+        compose.onNodeWithText(fullNumberError).assertIsDisplayed()
+        assertTrue(!saved)
+        assertTrue(runBlocking { accounts.observeAccounts(includeArchived = true).first() }.isEmpty())
+    }
+
+    @Test fun aFullNumberInTheProviderShowsTheErrorOnTheField() {
+        show()
+        compose.onNodeWithTag("account_name").performTextInput("Daily")
+        compose.onNodeWithTag("account_provider").performTextInput("Bank 1234 5678")
+        compose.onNodeWithTag("account_balance").performScrollTo().performTextInput("10")
+        compose.onNodeWithTag("account_save").performScrollTo().performClick()
+        waitForText(fullNumberError)
+        compose.onNodeWithText(fullNumberError).assertIsDisplayed()
+    }
+
+    @Test fun aKeywordWithAFullNumberIsRefusedWhenAddedAndASevenDigitOneIsAdded() {
+        show()
+        compose.onNodeWithTag("account_keyword_input").performScrollTo().performTextInput("acct 1234-5678")
+        compose.onNodeWithTag("account_keyword_add").performScrollTo().performClick()
+        waitForText(fullNumberError)
+        compose.onNodeWithText(fullNumberError).performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithTag("account_keyword_input").performTextClearance()
+        compose.onNodeWithTag("account_keyword_input").performTextInput("acct 123-4567")
+        compose.onNodeWithTag("account_keyword_add").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(hasText(fullNumberError)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("acct 123-4567").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun formWorksAtLargeFontSize() {

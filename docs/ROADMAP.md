@@ -5,7 +5,7 @@
 | Phase | Status | Goal | Page |
 |---|---|---|---|
 | 1 | **Complete** (2026-12-11, tag `phase-1`) | An offline Android budget tracker: ledger, settings, notification capture, and CSV and PDF statement import from any bank | [phase-1.md](phases/phase-1.md) |
-| 2 | **Planned** (spec drafted 2026-12-31) | Money accounts, transfers, notification-to-account matching, and recurring bills | [phase-2.md](phases/phase-2.md) |
+| 2 | **In progress** (slice 7 of 7 to 10 complete) | Money accounts, transfers, notification-to-account matching, and recurring bills | [phase-2.md](phases/phase-2.md) |
 
 ## Phase 2 milestones
 
