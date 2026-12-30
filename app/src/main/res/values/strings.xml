@@ -252,8 +252,8 @@
     <string name="capture_access_off">Off</string>
     <string name="capture_allow_access">Allow access</string>
     <string name="capture_notice_title">Before you allow access</string>
-    <string name="capture_notice_android">Next, Android will warn that Finance Tracker can read all notifications. Android can\'t limit this access to certain apps.</string>
-    <string name="capture_notice_reads">Finance Tracker reads only the apps you choose under Payment apps. It ignores messages with a TAC or OTP, never dismisses or answers notifications, and has no internet access, so nothing leaves your phone.</string>
+    <string name="capture_notice_android">Android will warn that Finance Tracker can read all notifications.</string>
+    <string name="capture_notice_reads">It reads only the apps you choose, and nothing leaves your phone.</string>
     <string name="capture_notice_continue">Continue</string>
     <string name="capture_notice_dismiss">Not now</string>
     <string name="capture_switch">Capture payments</string>
